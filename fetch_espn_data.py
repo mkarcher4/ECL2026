@@ -254,7 +254,7 @@ def trim_matchup(m, week):
     }
 
 
-def fetch_transactions(season):
+def fetch_transactions(season, current_week=1):
     """
     Pulls the full transaction log (adds, drops, trades, waiver claims, IR
     moves) for the season using ESPN's mTransactions2 view. Trims each
@@ -262,13 +262,25 @@ def fetch_transactions(season):
     names get resolved client-side from seasonPlayerStats rather than
     duplicated here.
     """
-    try:
-        data = get(season, "mTransactions2")
-    except Exception as e:
-        print(f"  Could not fetch transactions: {e}")
-        return []
-
-    raw_txns = data.get("transactions", [])
+    # ESPN's mTransactions2 only returns a recent slice when called once, so
+    # walk every scoring period and merge (deduped by transaction id). This is
+    # what gives the Free Agent Offers Report more than one processing date.
+    raw_txns = []
+    seen_ids = set()
+    periods = [None] + list(range(0, max(current_week, 1) + 1))
+    for sp in periods:
+        try:
+            extra = {"scoringPeriodId": sp} if sp is not None else None
+            data = get(season, "mTransactions2", extra_params=extra)
+        except Exception as e:
+            print(f"  Could not fetch transactions (period {sp}): {e}")
+            continue
+        for t in data.get("transactions", []):
+            tid = t.get("id")
+            if tid in seen_ids:
+                continue
+            seen_ids.add(tid)
+            raw_txns.append(t)
     result = []
     for t in raw_txns:
         items = []
@@ -380,8 +392,20 @@ def fetch_season_data(season):
     print(f"Draft picks fetched: {len(draft_picks)}")
 
     season_player_stats = fetch_season_player_stats(season)
-    transactions = fetch_transactions(season)
+    transactions = fetch_transactions(season, current_week)
     faab_total_budget = core.get("settings", {}).get("acquisitionSettings", {}).get("acquisitionBudget")
+    # Schedule settings: needed to tell regular-season weeks from playoff weeks
+    # (ESPN's schedule entries here carry no playoffTierType) and to project the bracket.
+    sched_settings = core.get("settings", {}).get("scheduleSettings", {}) or {}
+    schedule_settings = {
+        "matchupPeriodCount": sched_settings.get("matchupPeriodCount"),
+        "playoffTeamCount": sched_settings.get("playoffTeamCount"),
+        "playoffMatchupPeriodLength": sched_settings.get("playoffMatchupPeriodLength"),
+        "playoffSeedingRule": sched_settings.get("playoffSeedingRule"),
+        "playoffSeedingRuleBy": sched_settings.get("playoffSeedingRuleBy"),
+        "matchupPeriods": sched_settings.get("matchupPeriods"),
+    }
+    print(f"Schedule settings: {schedule_settings}")
     pro_schedule = fetch_pro_schedule(season, current_week)
     # League members, trimmed to just what's needed to resolve a team's
     # owner GUID(s) into a display name for the Free Agent Budget Summary.
@@ -415,6 +439,7 @@ def fetch_season_data(season):
         "seasonPlayerStats": season_player_stats,
         "transactions": transactions,
         "faabTotalBudget": faab_total_budget,
+        "scheduleSettings": schedule_settings,
         "members": members,
         "proSchedule": pro_schedule,
         "nflTeamAbbrev": NFL_TEAM_ABBREV,

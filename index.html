@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>East Cobb League</title>
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-512.png">
@@ -353,6 +353,12 @@
   .stat-sheet .ssum { color: var(--text-muted); font-size: 12.5px; margin: 0 0 10px; }
   .stat-sheet .close { float: right; }
 
+  html, body, button, a, select, input, th, td, .chip, .card-h { touch-action: manipulation; }
+  header.top h1 { flex: 1; }
+  header.top .meta { order: 3; flex-basis: 100%; }
+  header.top { gap: 6px 8px; }
+  .file-btn.hdr-btn { background: transparent; color: var(--text); border: 1px solid var(--border); padding: 6px 12px; font-size: 12.5px; }
+  .file-btn.hdr-btn.on { background: var(--gold); color: #1a1300; border-color: var(--gold); }
   td.num, th.num { white-space: nowrap; }
   #rotoScoringTableWrap .table-scroll table { width: 100%; }
   table.no-heat td, table.no-heat th { white-space: normal; }
@@ -380,6 +386,7 @@
   <header class="top">
     <h1 id="leagueTitle">League Tracker</h1>
     <div class="meta" id="leagueMeta"></div>
+    <button class="file-btn hdr-btn" id="waiversBtn" type="button" style="display:none;">Waivers</button>
     <button class="file-btn" id="headerSyncBtn" style="display:none; padding:6px 14px; font-size:12.5px;" onclick="autoLoad()">Refresh</button>
   </header>
 
@@ -397,7 +404,6 @@
       <button data-tab="matchups"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg><span class="lbl-short">Matchups</span><span class="lbl-full">Matchups</span></button>
       <button data-tab="teamcompare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg><span class="lbl-short">Compare</span><span class="lbl-full">Team Comparison</span></button>
       <button data-tab="draftrecap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span class="lbl-short">Draft</span><span class="lbl-full">Draft Recap</span></button>
-      <button data-tab="waivers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg><span class="lbl-short">Waivers</span><span class="lbl-full">Waivers</span></button>
       <button data-tab="playoffs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h5v5H4zM4 14h5v5H4zM15 9.5h5v5h-5zM9 7.5h3v9H9M12 12h3"/></svg><span class="lbl-short">Playoffs</span><span class="lbl-full">Playoff Bracket</span></button>
     </nav>
 
@@ -490,6 +496,7 @@ function loadLeague(data) {
     document.getElementById('loaderCard').style.display = 'none';
     document.getElementById('app').style.display = 'flex';
     document.getElementById('headerSyncBtn').style.display = 'inline-block';
+    document.getElementById('waiversBtn').style.display = 'inline-block';
 
     activateSeason(AVAILABLE_SEASONS[0]);
   } catch (err) {
@@ -539,6 +546,10 @@ function buildWeeklyAndMatchups(data) {
   // field -- either way, treat everything as regular season (unchanged
   // behavior) rather than guessing.
   const hasPlayoffData = schedule.some(m => m.playoffTierType && m.playoffTierType !== 'NONE');
+  // Preferred: ESPN's regular-season length from league settings (the schedule entries
+  // themselves carry no playoff marker). Any week after it is a playoff week.
+  const regSeasonWeeks = (data.scheduleSettings && data.scheduleSettings.matchupPeriodCount) || null;
+  console.log('[playoff diagnostic] regular season weeks from settings:', regSeasonWeeks);
 
   // Diagnostic: log what playoffTierType values actually exist in this
   // league's data, so a mismatch between what ESPN sends and what this app
@@ -555,7 +566,7 @@ function buildWeeklyAndMatchups(data) {
     if (!home) return;
     const homeDone = typeof home.totalPoints === 'number' && home.totalPoints > 0;
     const awayDone = away && typeof away.totalPoints === 'number' && away.totalPoints > 0;
-    const isRegularSeason = !hasPlayoffData || !m.playoffTierType || m.playoffTierType === 'NONE';
+    const isRegularSeason = regSeasonWeeks ? wk <= regSeasonWeeks : (!hasPlayoffData || !m.playoffTierType || m.playoffTierType === 'NONE');
 
     // WEEKLY feeds every standings-derived calculation (Median, What-If,
     // Weekly High/Low Scorers, streaks, Position Breakdown, Roto Scoring)
@@ -582,7 +593,8 @@ function buildWeeklyAndMatchups(data) {
       homeScore: home.totalPoints || 0,
       awayScore: away ? (away.totalPoints || 0) : null,
       winner: m.winner,
-      playoffTierType: m.playoffTierType || 'NONE'
+      playoffTierType: m.playoffTierType || 'NONE',
+      isPlayoff: !isRegularSeason
     });
   });
 }
@@ -2861,6 +2873,36 @@ document.addEventListener('keydown', e => {
 window.addEventListener('resize', () => { clearTimeout(window.__fitT); window.__fitT = setTimeout(fitAll, 120); });
 new MutationObserver(queueEnhance).observe(document.getElementById('app'), { childList: true, subtree: true });
 document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => { const ex = document.querySelector('section.card.expanded'); if (ex) setExpanded(ex, false); window.scrollTo(0, 0); queueEnhance(); }));
+
+// Waivers lives behind a header button (not a tab). Tapping it again returns to where you were.
+let tabBeforeWaivers = 'standings';
+(function () {
+  const btn = document.getElementById('waiversBtn');
+  btn.addEventListener('click', () => {
+    const view = document.getElementById('view-waivers');
+    if (view.classList.contains('active')) {
+      const back = document.querySelector('nav.tabs button[data-tab="' + tabBeforeWaivers + '"]') || document.querySelector('nav.tabs button');
+      btn.classList.remove('on');
+      back.click();
+      return;
+    }
+    const cur = document.querySelector('nav.tabs button.active');
+    if (cur) tabBeforeWaivers = cur.dataset.tab;
+    const ex = document.querySelector('section.card.expanded'); if (ex) setExpanded(ex, false);
+    document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    view.classList.add('active');
+    btn.classList.add('on');
+    renderWaiversTab();
+    window.scrollTo(0, 0);
+  });
+  document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => btn.classList.remove('on')));
+})();
+// No double-tap or pinch zoom
+['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => { const n = Date.now(); if (n - lastTouchEnd < 350) e.preventDefault(); lastTouchEnd = n; }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault());
 </script>
 </body>
 </html>
