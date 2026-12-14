@@ -260,6 +260,97 @@
   .narrow-table { table-layout: auto; width: auto; }
   .narrow-table td, .narrow-table th { white-space: nowrap; padding-right: 22px; }
   .narrow-table td:last-child, .narrow-table th:last-child { padding-right: 8px; }
+
+  /* ===== Revamp: GD$-style layout (dark palette kept) ===== */
+  .wrap { padding: 14px 12px 96px; }
+  @media (min-width: 900px) { .wrap { padding: 22px 20px 60px; } }
+  header.top { position: sticky; top: 0; z-index: 20; background: var(--bg); margin: -14px -12px 14px; padding: calc(10px + env(safe-area-inset-top)) 14px 10px; border-bottom: 1px solid var(--border); align-items: center; }
+  header.top h1 { font-size: 19px; }
+  .file-btn { border-radius: 999px; }
+
+  /* Tabs: bottom bar on phones (with icons), pill row on desktop */
+  nav.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0; gap: 0; background: var(--surface); border-top: 1px solid var(--border); border-bottom: none; padding-bottom: env(safe-area-inset-bottom); overflow: visible; }
+  nav.tabs button { flex: 1 1 0; margin: 0; padding: 7px 2px 6px; border: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; font-weight: 700; color: var(--text-muted); }
+  nav.tabs button svg { width: 22px; height: 22px; }
+  nav.tabs button.active { color: var(--gold); border: none; }
+  nav.tabs .lbl-full { display: none; }
+  @media (min-width: 900px) {
+    nav.tabs { position: static; background: none; border: none; gap: 6px; margin-bottom: 18px; padding: 0; }
+    nav.tabs button { flex: 0 0 auto; flex-direction: row; gap: 7px; padding: 8px 14px; font-size: 13.5px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); }
+    nav.tabs button.active { background: var(--gold); color: #1a1300; border-color: var(--gold); }
+    nav.tabs button svg { width: 16px; height: 16px; }
+    nav.tabs .lbl-short { display: none; }
+    nav.tabs .lbl-full { display: inline; }
+  }
+
+  /* Cards: every table section is a collapsible card */
+  section.block.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 14px; overflow: hidden; }
+  section.block.card > .card-h { display: flex; align-items: center; gap: 6px; padding: 10px 12px 10px 14px; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  section.block.card > .card-h h2 { margin: 0; flex: 1; min-width: 0; color: var(--text); font-size: 13px; letter-spacing: .07em; }
+  section.block.card > .card-b { padding: 2px 14px 14px; border-top: 1px solid var(--border); padding-top: 12px; }
+  .card-btn { flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; }
+  .card-btn:hover { color: var(--text); background: var(--surface-raised); }
+  .card-btn svg { width: 18px; height: 18px; transition: transform .2s ease; }
+  .card.collapsed .chev svg { transform: rotate(-90deg); }
+  .card.collapsed > .card-b { display: none; }
+  .card-btn.expand { display: none; color: var(--gold); }
+  .card.needs-expand .card-btn.expand, .card.expanded .card-btn.expand { display: inline-flex; }
+  .card.collapsed .card-btn.expand { display: none; }
+  .card.expanded { position: fixed; inset: 0; z-index: 60; margin: 0 !important; border-radius: 0; border: none; overflow: auto; background: var(--bg); overscroll-behavior: contain; padding-top: env(safe-area-inset-top); }
+  .card.expanded > .card-h { position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--border); z-index: 2; }
+  .card.expanded > .card-b { border-top: none; }
+  .card.expanded .table-scroll { overflow-x: auto; }
+  html.overlay-open, html.overlay-open body { overflow: hidden; }
+  details.about { margin: 0 0 10px; }
+  details.about summary { cursor: pointer; font-size: 12px; color: var(--gold); font-weight: 700; list-style: none; }
+  details.about summary::-webkit-details-marker { display: none; }
+  details.about p { margin: 8px 0 0; }
+
+  /* Filter chips */
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+  .chip-row.scroll-x { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .chip-row.scroll-x::-webkit-scrollbar { display: none; }
+  .chip-row .chip { flex: none; border: 1px solid var(--border); background: var(--surface-raised); color: var(--text-muted); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .chip-row .chip.on { background: var(--gold); border-color: var(--gold); color: #1a1300; }
+  select[data-chips].chipped { display: none; }
+  .week-picker label[for], .filter-row > label > span.chip-lbl { font-size: 12px; color: var(--text-muted); }
+  .chip-group-lbl { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); margin: 0 0 6px; font-weight: 700; }
+  .week-picker { flex-wrap: wrap; }
+  .week-picker .chip-row { margin: 0; flex: 1; min-width: 0; }
+  #seasonBar { margin-bottom: 14px; }
+
+  /* Phone fit: tighter cells so more tables fit without scrolling */
+  @media (max-width: 640px) {
+    th, td { padding: 7px 5px; font-size: 12.5px; }
+    thead th { font-size: 10px; letter-spacing: .03em; }
+    .tight-table th, .tight-table td { font-size: 11px; padding: 5px 4px; }
+    .narrow-table td, .narrow-table th { padding-right: 12px; }
+    .matchup-card { padding: 12px; }
+    .side .score { font-size: 20px; }
+  }
+  .table-scroll td:first-child, .table-scroll th:first-child { max-width: 120px; }
+
+  /* Box score: roster cards + points link */
+  .roster-grid { gap: 14px; align-items: start; }
+  .roster-grid > section.block.card { margin-bottom: 0; }
+  .roster-grid .table-scroll table { width: 100%; }
+  .pts-link { all: unset; cursor: pointer; font-weight: 700; border-bottom: 1px dotted currentColor; padding: 0 1px; }
+  .pts-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .pts-hint { font-size: 11.5px; color: var(--text-muted); margin: 0 0 10px; }
+  .box-top { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .box-top .box-header { margin-bottom: 0; }
+
+  /* Player stat popup */
+  .modal-back { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.6); display: flex; align-items: flex-end; justify-content: center; padding: 0; }
+  @media (min-width: 640px) { .modal-back { align-items: center; padding: 20px; } }
+  .stat-sheet { background: var(--surface); border: 1px solid var(--border); width: 100%; max-width: 440px; max-height: 88vh; overflow: auto; border-radius: 16px 16px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  @media (min-width: 640px) { .stat-sheet { border-radius: 16px; } }
+  .stat-sheet h3 { margin: 0 0 2px; font-size: 18px; }
+  .stat-sheet .meta { color: var(--text-muted); font-size: 12.5px; margin-bottom: 12px; }
+  .stat-sheet table td, .stat-sheet table th { font-size: 13.5px; padding: 7px 6px; }
+  .stat-sheet tfoot td { font-weight: 800; border-top: 2px solid var(--border); }
+  .stat-sheet .ssum { color: var(--text-muted); font-size: 12.5px; margin: 0 0 10px; }
+  .stat-sheet .close { float: right; }
 </style>
 </head>
 <body>
@@ -280,13 +371,12 @@
 
   <div id="app" style="display:none;">
     <nav class="tabs">
-      <button data-tab="standings" class="active">Standings</button>
-      <button data-tab="matchups">Matchups</button>
-      <button data-tab="boxscore">Box Score</button>
-      <button data-tab="teamcompare">Team Comparison</button>
-      <button data-tab="draftrecap">Draft Recap</button>
-      <button data-tab="waivers">Waivers</button>
-      <button data-tab="playoffs">Playoff Bracket</button>
+      <button data-tab="standings" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="lbl-short">Standings</span><span class="lbl-full">Standings</span></button>
+      <button data-tab="matchups"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg><span class="lbl-short">Matchups</span><span class="lbl-full">Matchups</span></button>
+      <button data-tab="teamcompare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg><span class="lbl-short">Compare</span><span class="lbl-full">Team Comparison</span></button>
+      <button data-tab="draftrecap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span class="lbl-short">Draft</span><span class="lbl-full">Draft Recap</span></button>
+      <button data-tab="waivers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg><span class="lbl-short">Waivers</span><span class="lbl-full">Waivers</span></button>
+      <button data-tab="playoffs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h5v5H4zM4 14h5v5H4zM15 9.5h5v5h-5zM9 7.5h3v9H9M12 12h3"/></svg><span class="lbl-short">Playoffs</span><span class="lbl-full">Playoff Bracket</span></button>
     </nav>
 
     <div id="view-standings" class="view active"></div>
@@ -945,14 +1035,14 @@ function renderStandings() {
     </tr>`;
 
   const seasonToggleHtml = AVAILABLE_SEASONS.length > 0 ? `
-    <section class="block" style="margin-bottom:20px;">
+    <div id="seasonBar">
       <label style="display:flex; align-items:center; gap:10px; font-size:13px; color:var(--text-muted);">
         Season
-        <select id="seasonToggle" style="background:var(--surface); border:1px solid var(--border); color:var(--text); padding:6px 10px; border-radius:6px; font-size:14px;">
+        <select id="seasonToggle" data-chips="Season" style="background:var(--surface); border:1px solid var(--border); color:var(--text); padding:6px 10px; border-radius:6px; font-size:14px;">
           ${AVAILABLE_SEASONS.map(s => `<option value="${s}" ${String(s) === String(CURRENT_SEASON) ? 'selected' : ''}>${s}</option>`).join('')}
         </select>
       </label>
-    </section>` : '';
+    </div>` : '';
 
   const html = `
     ${seasonToggleHtml}
@@ -1071,7 +1161,7 @@ function renderMatchupsTab() {
   container.innerHTML = `
     <div class="week-picker">
       <label for="weekSelect">Week</label>
-      <select id="weekSelect"></select>
+      <select id="weekSelect" data-chips="Week"></select>
     </div>
     <div id="matchupGrid" class="matchup-grid"></div>
   `;
@@ -1270,7 +1360,7 @@ function rosterRows(sideData, week) {
       const bPts = getPlayerPoints(b, week);
       return bPts !== null && bPts > pts;
     });
-    return `<tr class="${outperformed ? 'outperformed' : ''}"><td class="slot">${SLOT_NAMES[e.lineupSlotId] || e.lineupSlotId}</td><td class="player-name">${name}</td><td class="opp">${opp}</td><td class="game">${game}</td><td class="num">${pts !== null ? pts.toFixed(1) : '—'}</td></tr>`;
+    return `<tr class="${outperformed ? 'outperformed' : ''}"><td class="slot">${SLOT_NAMES[e.lineupSlotId] || e.lineupSlotId}</td><td class="player-name">${name}</td><td class="opp">${opp}</td><td class="game">${game}</td><td class="num">${ptsCell(e, pts, week)}</td></tr>`;
   };
 
   const benchRow = e => {
@@ -1283,7 +1373,7 @@ function rosterRows(sideData, week) {
       const sPts = getPlayerPoints(s, week);
       return sPts !== null && pts > sPts;
     });
-    return `<tr class="${shouldStart ? 'should-start' : ''}"><td class="slot">${SLOT_NAMES[e.lineupSlotId] || e.lineupSlotId}</td><td class="player-name">${name}</td><td class="opp">${opp}</td><td class="game">${game}</td><td class="num">${pts !== null ? pts.toFixed(1) : '—'}</td></tr>`;
+    return `<tr class="${shouldStart ? 'should-start' : ''}"><td class="slot">${SLOT_NAMES[e.lineupSlotId] || e.lineupSlotId}</td><td class="player-name">${name}</td><td class="opp">${opp}</td><td class="game">${game}</td><td class="num">${ptsCell(e, pts, week)}</td></tr>`;
   };
 
   let html = starters.map(starterRow).join('');
@@ -1352,8 +1442,8 @@ function computeOptimalScore(sideData, week) {
 }
 
 function openBoxScore(week, homeId, awayId) {
-  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
-  document.querySelector('nav.tabs button[data-tab="boxscore"]').classList.add('active');
+  // Box Score is not a tab: it is reached from a Matchups card, so Matchups stays highlighted.
+  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === 'matchups'));
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById('view-boxscore').classList.add('active');
 
@@ -1365,8 +1455,6 @@ function openBoxScore(week, homeId, awayId) {
   const homeRoster = match ? rosterRows(match.home, week) : '<tr><td colspan="5" class="placeholder">No box score data loaded for this week.</td></tr>';
   const awayRoster = match ? rosterRows(match.away, week) : '<tr><td colspan="5" class="placeholder">No box score data loaded for this week.</td></tr>';
 
-  // Live score (see computeLiveMatchupScore) falls back to the schedule
-  // summary only when no box score data exists yet for this matchup.
   const liveHomeScore = match ? computeLiveMatchupScore(match.home, week) : null;
   const liveAwayScore = match && match.away ? computeLiveMatchupScore(match.away, week) : null;
   const homeScore = liveHomeScore !== null ? liveHomeScore : (summary.homeScore || 0);
@@ -1389,7 +1477,7 @@ function openBoxScore(week, homeId, awayId) {
 
   document.getElementById('view-boxscore').innerHTML = `
     <span class="back-link" onclick="backToMatchups()">&larr; Back to matchups</span>
-    <div class="box-header">
+    <div class="box-top"><div class="box-header">
       <div class="home">
         <div class="name">${teamName(home)}</div>
         <div class="score" style="color:${homeWin ? 'var(--win)' : awayWin ? 'var(--loss)' : 'var(--text)'}">${homeScore.toFixed(1)}</div>
@@ -1403,20 +1491,95 @@ function openBoxScore(week, homeId, awayId) {
         ${projLine(awayProjected)}
         ${whatIf(awayScore, awayOptimal)}
       </div>
-    </div>
+    </div></div>
+    <p class="pts-hint">Tap a player's points for their stat line and how it scored.</p>
     <div class="roster-grid">
-      <table><thead><tr><th></th><th>${teamName(home)}</th><th>OPP</th><th>GAME</th><th class="num">Pts</th></tr></thead><tbody>${homeRoster}</tbody></table>
-      <table><thead><tr><th></th><th>${teamName(away)}</th><th>OPP</th><th>GAME</th><th class="num">Pts</th></tr></thead><tbody>${awayRoster}</tbody></table>
+      <section class="block" data-key="box-home"><h2>${teamName(home)}</h2><div class="table-scroll"><table><thead><tr><th></th><th>Player</th><th>OPP</th><th>GAME</th><th class="num">Pts</th></tr></thead><tbody>${homeRoster}</tbody></table></div></section>
+      <section class="block" data-key="box-away"><h2>${teamName(away)}</h2><div class="table-scroll"><table><thead><tr><th></th><th>Player</th><th>OPP</th><th>GAME</th><th class="num">Pts</th></tr></thead><tbody>${awayRoster}</tbody></table></div></section>
     </div>
   `;
+  window.scrollTo(0, 0);
 }
 
 function backToMatchups() {
-  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
-  document.querySelector('nav.tabs button[data-tab="matchups"]').classList.add('active');
+  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === 'matchups'));
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById('view-matchups').classList.add('active');
 }
+
+// ---------- Player stat popup ----------
+// Each box-score roster entry carries (after the next data sync) the player's raw stat line
+// and the points each stat earned under this league's scoring (ESPN's "appliedStats").
+const STAT_LABELS = {
+  0: 'Pass attempts', 1: 'Pass completions', 2: 'Incomplete passes', 3: 'Passing yards', 4: 'Passing TD', 15: 'Passing TD 40+ yds', 16: 'Passing TD 50+ yds',
+  17: 'Passing game 300-399 yds', 18: 'Passing game 400+ yds', 19: 'Passing 2-pt conversion', 20: 'Interceptions thrown',
+  23: 'Rush attempts', 24: 'Rushing yards', 25: 'Rushing TD', 26: 'Rushing 2-pt conversion', 35: 'Rushing TD 40+ yds', 36: 'Rushing TD 50+ yds',
+  37: 'Rushing game 100-199 yds', 38: 'Rushing game 200+ yds',
+  41: 'Receiving yards (alt)', 42: 'Receiving yards', 43: 'Receiving TD', 44: 'Receiving 2-pt conversion', 53: 'Receptions', 58: 'Targets',
+  61: 'Receiving TD 40+ yds', 62: 'Receiving TD 50+ yds', 63: 'Receiving game 100-199 yds', 64: 'Receiving game 200+ yds',
+  68: 'Fumbles', 72: 'Fumbles lost', 73: 'Fumbles (alt)',
+  74: 'FG made 50+ yds', 75: 'FG attempted 50+ yds', 76: 'FG missed 50+ yds', 77: 'FG made 40-49 yds', 78: 'FG attempted 40-49 yds', 79: 'FG missed 40-49 yds',
+  80: 'FG made 0-39 yds', 81: 'FG attempted 0-39 yds', 82: 'FG missed 0-39 yds', 83: 'FG made', 84: 'FG attempted', 85: 'FG missed',
+  86: 'Extra points made', 87: 'Extra points attempted', 88: 'Extra points missed',
+  89: 'D/ST 0 points allowed', 90: 'D/ST 1-6 points allowed', 91: 'D/ST 7-13 points allowed', 92: 'D/ST 14-17 points allowed',
+  93: 'Blocked kick TD', 95: 'Interceptions', 96: 'Fumble recoveries', 97: 'Blocked kicks', 98: 'Safeties', 99: 'Sacks',
+  101: 'Kick return TD', 102: 'Punt return TD', 103: 'Interception return TD', 104: 'Fumble return TD',
+  120: 'D/ST 18-21 points allowed', 121: 'D/ST 22-27 points allowed', 122: 'D/ST 28-34 points allowed', 123: 'D/ST 35-45 points allowed', 124: 'D/ST 46+ points allowed',
+  127: 'D/ST yards allowed <100', 128: 'D/ST yards allowed 100-199', 129: 'D/ST yards allowed 200-299', 130: 'D/ST yards allowed 300-349',
+  131: 'D/ST yards allowed 350-399', 132: 'D/ST yards allowed 400-449', 133: 'D/ST yards allowed 450-499', 134: 'D/ST yards allowed 500-549', 135: 'D/ST yards allowed 550+'
+};
+const STAT_REG = {};
+function ptsCell(entry, pts, week) {
+  const txt = pts !== null ? pts.toFixed(1) : '—';
+  const pl = getPlayer(entry);
+  if (!pl || pts === null) return txt;
+  const key = week + ':' + pl.id + ':' + (entry.lineupSlotId);
+  STAT_REG[key] = { entry, week };
+  return `<button type="button" class="pts-link" data-statkey="${key}" aria-label="Stat breakdown for ${String(pl.fullName).replace(/"/g, '')}">${txt}</button>`;
+}
+function openPlayerStats(key) {
+  const reg = STAT_REG[key];
+  if (!reg) return;
+  const { entry, week } = reg;
+  const pl = getPlayer(entry) || {};
+  const pts = getPlayerPoints(entry, week);
+  const ppe = entry.playerPoolEntry || entry;
+  const sb = ppe.statBreakdown || (ppe.player && ppe.player.statBreakdown) || null;
+  const pos = positionGroupFromRaw(pl.defaultPositionId, pl.eligibleSlots) || '';
+  const abbr = ((LEAGUE && LEAGUE.nflTeamAbbrev) || {})[String(pl.proTeamId)] || '';
+  let body;
+  if (sb && sb.applied && Object.keys(sb.applied).length) {
+    const ids = Object.keys(sb.applied).filter(id => Math.abs(sb.applied[id]) > 0.0001).sort((a, b) => Math.abs(sb.applied[b]) - Math.abs(sb.applied[a]));
+    let sum = 0;
+    const rows = ids.map(id => {
+      const v = sb.stats ? sb.stats[id] : null, p = sb.applied[id];
+      sum += p;
+      const per = v ? p / v : null;
+      const calc = (v !== null && v !== undefined && v !== 0 && per !== null && Math.abs(per) !== 1 ? `<div class="whatif">${fmtNum(v)} × ${fmtNum(per, 3)}</div>` : '');
+      return `<tr><td>${STAT_LABELS[id] || 'Stat ' + id}${calc}</td><td class="num">${v === null || v === undefined ? '' : fmtNum(v)}</td><td class="num" style="color:${p < 0 ? 'var(--loss)' : 'var(--win)'}">${p > 0 ? '+' : ''}${p.toFixed(2)}</td></tr>`;
+    }).join('');
+    body = `<table><thead><tr><th>Stat</th><th class="num">Total</th><th class="num">Points</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td>Total</td><td></td><td class="num">${(pts !== null ? pts : sum).toFixed(1)}</td></tr></tfoot></table>`;
+  } else {
+    body = `<p class="placeholder" style="padding:18px 0">Stat breakdown isn't in the synced data yet. Run "Sync ESPN Data" in GitHub Actions once, then reload.</p>`;
+  }
+  closePlayerStats();
+  const back = document.createElement('div');
+  back.className = 'modal-back'; back.id = 'statModal';
+  back.innerHTML = `<div class="stat-sheet" role="dialog" aria-modal="true"><button type="button" class="card-btn close" aria-label="Close" onclick="closePlayerStats()">${ICON_X}</button><h3>${pl.fullName || 'Player'}</h3><div class="meta">${[pos, abbr, 'Week ' + week].filter(Boolean).join(' · ')}</div><div class="ssum">Fantasy points: <b>${pts !== null ? pts.toFixed(1) : '—'}</b></div>${body}</div>`;
+  back.addEventListener('click', e => { if (e.target === back) closePlayerStats(); });
+  document.body.appendChild(back);
+  document.documentElement.classList.add('overlay-open');
+}
+function closePlayerStats() {
+  const m = document.getElementById('statModal');
+  if (m) m.remove();
+  if (!document.querySelector('.card.expanded')) document.documentElement.classList.remove('overlay-open');
+}
+function fmtNum(n, d) { const x = Number(n); return Number.isInteger(x) && d === undefined ? String(x) : x.toFixed(d === undefined ? 1 : d).replace(/\.?0+$/, ''); }
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('.pts-link');
+  if (b) openPlayerStats(b.dataset.statkey);
+});
 
 // ---------- Team Comparison tab ----------
 
@@ -1892,7 +2055,7 @@ function renderDraftRecapTab() {
           <option value="all">All Teams</option>
           ${teamIds.map(id => `<option value="${id}">${teamName(TEAMS[id])}</option>`).join('')}
         </select>
-        <select id="draftRecapPosFilter">
+        <select id="draftRecapPosFilter" data-chips="Position">
           <option value="all">All Positions</option>
           ${positions.map(p => `<option value="${p}">${p}</option>`).join('')}
         </select>
@@ -2239,7 +2402,7 @@ function renderWaiversTab() {
       <p class="sub">All roster transactions -- defaults to excluding "Moved" (IR/roster slot moves), matching ESPN's own default filter.</p>
       <div class="filter-row">
         <label>Activity Type
-          <select id="waiverActivityType">
+          <select id="waiverActivityType" data-chips="Activity">
             <option value="all">All</option>
             ${activityTypes.map(a => `<option value="${a}">${a}</option>`).join('')}
           </select>
@@ -2257,7 +2420,7 @@ function renderWaiversTab() {
           </select>
         </label>
         <label>Transactions
-          <select id="waiverTxnFilter">
+          <select id="waiverTxnFilter" data-chips="Transactions">
             <option value="except_moved">All, Except Moved</option>
             <option value="all">All</option>
           </select>
@@ -2270,7 +2433,7 @@ function renderWaiversTab() {
       <p class="sub">Waiver claims processed on a given date</p>
       <div class="filter-row">
         <label>View Date
-          <select id="faOfferDate">
+          <select id="faOfferDate" data-chips="View date">
             ${offerDates.map(d => `<option value="${d}" ${d === faOfferDateFilter ? 'selected' : ''}>${new Date(d + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</option>`).join('') || '<option value="">No dates available</option>'}
           </select>
         </label>
@@ -2468,6 +2631,140 @@ document.querySelectorAll('nav.tabs button').forEach(btn => {
     if (btn.dataset.tab === 'playoffs') renderPlayoffBracketTab();
   });
 });
+
+// ---------- Layout engine: collapsible cards, expand view, filter chips ----------
+const ICON_CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
+const ICON_EXPAND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const ICON_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+let collapsedCards = {};
+try { collapsedCards = JSON.parse(localStorage.getItem('fft.collapsed') || '{}') || {}; } catch (e) { collapsedCards = {}; }
+function saveCollapsed() { try { localStorage.setItem('fft.collapsed', JSON.stringify(collapsedCards)); } catch (e) {} }
+
+function decorateCard(sec) {
+  if (sec.dataset.dec) return;
+  const h2 = sec.querySelector(':scope > h2');
+  if (!h2) return;
+  sec.dataset.dec = '1';
+  const view = sec.closest('.view');
+  const key = (view ? view.id : 'x') + ':' + (sec.dataset.key || h2.textContent.trim());
+  sec.dataset.cardKey = key;
+  sec.classList.add('card');
+  const head = document.createElement('div');
+  head.className = 'card-h';
+  head.appendChild(h2);
+  const exp = document.createElement('button');
+  exp.type = 'button'; exp.className = 'card-btn expand'; exp.setAttribute('aria-label', 'Expand view'); exp.title = 'Expand view'; exp.innerHTML = ICON_EXPAND;
+  const chev = document.createElement('button');
+  chev.type = 'button'; chev.className = 'card-btn chev'; chev.setAttribute('aria-label', 'Show or hide'); chev.innerHTML = ICON_CHEV;
+  head.appendChild(exp); head.appendChild(chev);
+  const body = document.createElement('div');
+  body.className = 'card-b';
+  while (sec.firstChild) body.appendChild(sec.firstChild);
+  // Long explanations fold into an "About" disclosure so tables stay on screen.
+  const subs = [...body.querySelectorAll(':scope > p.sub')];
+  if (subs.length > 1 || (subs.length === 1 && subs[0].textContent.length > 150)) {
+    const d = document.createElement('details'); d.className = 'about';
+    d.innerHTML = '<summary>About this table</summary>';
+    body.insertBefore(d, subs[0]);
+    subs.forEach(p => d.appendChild(p));
+  }
+  sec.appendChild(head); sec.appendChild(body);
+  if (collapsedCards[key]) sec.classList.add('collapsed');
+}
+
+function setCollapsed(sec, shut) {
+  sec.classList.toggle('collapsed', shut);
+  if (shut) collapsedCards[sec.dataset.cardKey] = 1; else delete collapsedCards[sec.dataset.cardKey];
+  saveCollapsed();
+  if (!shut) requestAnimationFrame(() => fitCard(sec));
+}
+function setExpanded(sec, on) {
+  sec.classList.toggle('expanded', on);
+  document.documentElement.classList.toggle('overlay-open', on);
+  const b = sec.querySelector('.card-btn.expand');
+  if (b) { b.innerHTML = on ? ICON_X : ICON_EXPAND; b.setAttribute('aria-label', on ? 'Close expanded view' : 'Expand view'); }
+  if (on) sec.classList.remove('collapsed');
+  requestAnimationFrame(() => fitCard(sec));
+}
+
+// Shrinks wide tables to fit the width (never below a readable floor). Where that is not
+// enough, the card gets an Expand button, and the expanded view shrinks further.
+function fitCard(sec) {
+  if (sec.classList.contains('collapsed')) return;
+  const expanded = sec.classList.contains('expanded');
+  const floor = expanded ? 0.55 : 0.74;
+  let overflow = false;
+  sec.querySelectorAll('.card-b table').forEach(t => {
+    t.style.zoom = '';
+    const box = t.closest('.table-scroll') || t.parentElement;
+    const avail = box.clientWidth, need = Math.max(t.scrollWidth, t.offsetWidth);
+    if (!avail || need <= avail + 1) return;
+    const z = Math.max(floor, avail / need);
+    t.style.zoom = z.toFixed(3);
+    if (need * z > avail + 1) overflow = true;
+  });
+  sec.classList.toggle('needs-expand', overflow);
+}
+function fitAll() { document.querySelectorAll('section.card').forEach(fitCard); }
+
+function chipSync(sel) {
+  const row = sel.nextElementSibling;
+  if (!row || !row.classList.contains('chip-row')) return;
+  row.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c.dataset.v === sel.value));
+  const on = row.querySelector('.chip.on');
+  if (on && row.classList.contains('scroll-x')) { const l = on.offsetLeft - row.clientWidth / 2 + on.offsetWidth / 2; if (Math.abs(row.scrollLeft - l) > 4) row.scrollLeft = Math.max(0, l); }
+}
+function chipify(sel) {
+  const sig = [...sel.options].map(o => o.value + '|' + o.textContent).join('~');
+  const old = sel.nextElementSibling;
+  if (sel.dataset.chipSig === sig && old && old.classList.contains('chip-row')) { chipSync(sel); return; }
+  if (old && old.classList.contains('chip-row')) old.remove();
+  sel.dataset.chipSig = sig;
+  sel.classList.add('chipped');
+  const row = document.createElement('div');
+  row.className = 'chip-row' + (sel.options.length > 8 ? ' scroll-x' : '');
+  row.setAttribute('role', 'group'); row.setAttribute('aria-label', sel.dataset.chips || 'Filter');
+  [...sel.options].forEach(o => {
+    const c = document.createElement('button');
+    c.type = 'button'; c.className = 'chip'; c.dataset.v = o.value; c.textContent = o.textContent;
+    c.addEventListener('click', () => { if (sel.value === o.value) return; sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); chipSync(sel); });
+    row.appendChild(c);
+  });
+  sel.after(row);
+  chipSync(sel);
+}
+
+let enhancing = false, enhanceQueued = false;
+function enhance() {
+  if (enhancing) return;
+  enhancing = true;
+  try {
+    // Chip rows must sit directly after their select; drop orphans.
+    document.querySelectorAll('#app .chip-row').forEach(r => { const p = r.previousElementSibling; if (!p || p.tagName !== 'SELECT' || !p.dataset.chips) r.remove(); });
+    document.querySelectorAll('#app section.block').forEach(decorateCard);
+    document.querySelectorAll('#app select[data-chips]').forEach(chipify);
+    fitAll();
+  } finally { enhancing = false; }
+}
+function queueEnhance() { if (enhanceQueued) return; enhanceQueued = true; requestAnimationFrame(() => { enhanceQueued = false; enhance(); }); }
+
+document.addEventListener('click', e => {
+  const head = e.target.closest && e.target.closest('section.card > .card-h');
+  if (!head) return;
+  const sec = head.parentElement;
+  if (e.target.closest('.expand')) { setExpanded(sec, !sec.classList.contains('expanded')); return; }
+  if (sec.classList.contains('expanded')) { if (e.target.closest('.chev')) setExpanded(sec, false); return; }
+  setCollapsed(sec, !sec.classList.contains('collapsed'));
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('statModal')) return closePlayerStats();
+  const ex = document.querySelector('section.card.expanded');
+  if (ex) setExpanded(ex, false);
+});
+window.addEventListener('resize', () => { clearTimeout(window.__fitT); window.__fitT = setTimeout(fitAll, 120); });
+new MutationObserver(queueEnhance).observe(document.getElementById('app'), { childList: true, subtree: true });
+document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => { const ex = document.querySelector('section.card.expanded'); if (ex) setExpanded(ex, false); window.scrollTo(0, 0); queueEnhance(); }));
 </script>
 </body>
 </html>

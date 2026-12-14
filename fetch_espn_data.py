@@ -196,11 +196,28 @@ def trim_player_entry(e, week):
             projected = stat.get("appliedTotal")
             break
 
+    # Per-stat breakdown for the app's player stat popup: raw stat line ("stats")
+    # and the fantasy points each stat earned under this league's scoring
+    # ("appliedStats"). Only this week's actual-source entry is kept, so the
+    # file stays small.
+    breakdown = None
+    for stat in player.get("stats", []):
+        if stat.get("scoringPeriodId") == week and stat.get("statSourceId") == 0:
+            raw = stat.get("stats") or {}
+            app = stat.get("appliedStats") or {}
+            if app:
+                breakdown = {
+                    "stats": {k: round(v, 3) for k, v in raw.items() if k in app and isinstance(v, (int, float))},
+                    "applied": {k: round(v, 3) for k, v in app.items() if isinstance(v, (int, float)) and abs(v) > 1e-9},
+                }
+            break
+
     return {
         "lineupSlotId": e.get("lineupSlotId"),
         "playerPoolEntry": {
             "appliedStatTotal": applied,
             "projectedTotal": projected,
+            "statBreakdown": breakdown,
             "player": {
                 "id": player.get("id"),
                 "fullName": player.get("fullName"),
