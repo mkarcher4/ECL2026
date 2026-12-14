@@ -356,6 +356,8 @@
   html, body, button, a, select, input, th, td, .chip, .card-h { touch-action: manipulation; }
   header.top h1 { flex: 1; }
   header.top .meta { order: 3; flex-basis: 100%; }
+  .hdr-links { order: 4; flex-basis: 100%; display: flex; gap: 8px; }
+  .hdr-links .hdr-btn { flex: 1; padding: 7px 8px; }
   header.top { gap: 6px 8px; }
   .file-btn.hdr-btn { background: transparent; color: var(--text); border: 1px solid var(--border); padding: 6px 12px; font-size: 12.5px; }
   .file-btn.hdr-btn.on { background: var(--gold); color: #1a1300; border-color: var(--gold); }
@@ -390,8 +392,12 @@
   <header class="top">
     <h1 id="leagueTitle">League Tracker</h1>
     <div class="meta" id="leagueMeta"></div>
-    <button class="file-btn hdr-btn" id="waiversBtn" type="button" style="display:none;">Waivers</button>
     <button class="file-btn" id="headerSyncBtn" style="display:none; padding:6px 14px; font-size:12.5px;" onclick="autoLoad()">Refresh</button>
+    <div class="hdr-links" id="hdrLinks" style="display:none;">
+      <button class="file-btn hdr-btn" type="button" data-view="playoffs">Playoffs</button>
+      <button class="file-btn hdr-btn" type="button" data-view="waivers">Waivers</button>
+      <button class="file-btn hdr-btn" type="button" data-view="draftrecap">Draft</button>
+    </div>
   </header>
 
   <div id="loaderCard" class="loader-card">
@@ -407,8 +413,6 @@
       <button data-tab="standings" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="lbl-short">Standings</span><span class="lbl-full">Standings</span></button>
       <button data-tab="matchups"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg><span class="lbl-short">Matchups</span><span class="lbl-full">Matchups</span></button>
       <button data-tab="teamcompare"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg><span class="lbl-short">Compare</span><span class="lbl-full">Team Comparison</span></button>
-      <button data-tab="draftrecap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg><span class="lbl-short">Draft</span><span class="lbl-full">Draft Recap</span></button>
-      <button data-tab="playoffs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h5v5H4zM4 14h5v5H4zM15 9.5h5v5h-5zM9 7.5h3v9H9M12 12h3"/></svg><span class="lbl-short">Playoffs</span><span class="lbl-full">Playoff Bracket</span></button>
     </nav>
 
     <div id="view-standings" class="view active"></div>
@@ -500,7 +504,7 @@ function loadLeague(data) {
     document.getElementById('loaderCard').style.display = 'none';
     document.getElementById('app').style.display = 'flex';
     document.getElementById('headerSyncBtn').style.display = 'inline-block';
-    document.getElementById('waiversBtn').style.display = 'inline-block';
+    document.getElementById('hdrLinks').style.display = 'flex';
 
     activateSeason(AVAILABLE_SEASONS[0]);
   } catch (err) {
@@ -3096,29 +3100,30 @@ window.addEventListener('resize', () => { clearTimeout(window.__fitT); window.__
 new MutationObserver(queueEnhance).observe(document.getElementById('app'), { childList: true, subtree: true });
 document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => { const ex = document.querySelector('section.card.expanded'); if (ex) setExpanded(ex, false); window.scrollTo(0, 0); queueEnhance(); }));
 
-// Waivers lives behind a header button (not a tab). Tapping it again returns to where you were.
-let tabBeforeWaivers = 'standings';
+// Playoffs, Waivers and Draft live behind header buttons (not tabs). Tapping the active one returns to where you were.
+let tabBeforeHeaderView = 'standings';
 (function () {
-  const btn = document.getElementById('waiversBtn');
-  btn.addEventListener('click', () => {
-    const view = document.getElementById('view-waivers');
+  const RENDER = { playoffs: () => renderPlayoffBracketTab(), waivers: () => renderWaiversTab(), draftrecap: () => renderDraftRecapTab() };
+  const btns = [...document.querySelectorAll('#hdrLinks .hdr-btn')];
+  btns.forEach(btn => btn.addEventListener('click', () => {
+    const view = document.getElementById('view-' + btn.dataset.view);
     if (view.classList.contains('active')) {
-      const back = document.querySelector('nav.tabs button[data-tab="' + tabBeforeWaivers + '"]') || document.querySelector('nav.tabs button');
-      btn.classList.remove('on');
+      const back = document.querySelector('nav.tabs button[data-tab="' + tabBeforeHeaderView + '"]') || document.querySelector('nav.tabs button');
+      btns.forEach(b => b.classList.remove('on'));
       back.click();
       return;
     }
     const cur = document.querySelector('nav.tabs button.active');
-    if (cur) tabBeforeWaivers = cur.dataset.tab;
+    if (cur) tabBeforeHeaderView = cur.dataset.tab;
     const ex = document.querySelector('section.card.expanded'); if (ex) setExpanded(ex, false);
     document.querySelectorAll('nav.tabs button').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     view.classList.add('active');
-    btn.classList.add('on');
-    renderWaiversTab();
+    btns.forEach(b => b.classList.toggle('on', b === btn));
+    RENDER[btn.dataset.view]();
     window.scrollTo(0, 0);
-  });
-  document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => btn.classList.remove('on')));
+  }));
+  document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => btns.forEach(x => x.classList.remove('on'))));
 })();
 // No double-tap or pinch zoom
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
