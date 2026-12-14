@@ -380,6 +380,12 @@
     #view-matchups .week-picker { margin-bottom: 10px; }
     #view-matchups .chip-row { margin-bottom: 0; }
   }
+  /* Dropdowns styled like chips */
+  select:not(.chipped) { -webkit-appearance: none; appearance: none; background-color: var(--surface-raised); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 6px 30px 6px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; max-width: 100%;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238892a0' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 11px center; }
+  select:not(.chipped):focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .filter-row select, .filter-row input[type="date"] { border-radius: 999px; padding: 6px 30px 6px 14px; font-size: 12.5px; font-weight: 700; }
+  .filter-row input[type="date"] { padding-right: 12px; }
   td.num, th.num { white-space: nowrap; }
   #rotoScoringTableWrap .table-scroll table { width: 100%; }
   table.no-heat td, table.no-heat th { white-space: normal; }
@@ -546,6 +552,7 @@ function activateSeason(season) {
   // Season-scoped caches/state that must not leak between seasons
   draftPlayerInfoCache = null;
   draftRecapFilters = { team: 'all', pos: 'all' };
+  draftYears = new Set([season]);
   draftRecapAllPicks = [];
   document.getElementById('view-boxscore').innerHTML = '';
 
@@ -2199,14 +2206,54 @@ function computeDraftRecap() {
 
 let draftRecapSort = { key: 'overall', dir: 'asc' };
 let draftRecapFilters = { team: 'all', pos: 'all' };
+let draftYears = new Set();
+const draftRecapCache = {};
 let draftRecapAllPicks = [];
+
+// Runs fn with another season's data swapped into the globals the draft grading reads.
+function withSeason(y, fn) {
+  const saved = { L: LEAGUE, T: TEAMS, W: WEEKLY, M: MATCHUPS_BY_WEEK, C: draftPlayerInfoCache };
+  try {
+    LEAGUE = ALL_SEASONS[String(y)];
+    TEAMS = {}; ((LEAGUE && LEAGUE.teams) || []).forEach(t => { TEAMS[t.id] = t; });
+    draftPlayerInfoCache = null;
+    const log = console.log; console.log = () => {};
+    try { buildWeeklyAndMatchups(LEAGUE); } finally { console.log = log; }
+    return fn();
+  } finally {
+    LEAGUE = saved.L; TEAMS = saved.T; WEEKLY = saved.W; MATCHUPS_BY_WEEK = saved.M; draftPlayerInfoCache = saved.C;
+  }
+}
+
+function draftPicksForSeason(y) {
+  if (String(y) === String(CURRENT_SEASON)) { delete draftRecapCache[y]; return decorateDraft(computeDraftRecap(), y); }
+  if (draftRecapCache[y]) return draftRecapCache[y];
+  const picks = withSeason(y, () => decorateDraft(computeDraftRecap(), y));
+  draftRecapCache[y] = picks;
+  return picks;
+}
+function decorateDraft(picks, y) {
+  const L = ownerLabels();
+  picks.forEach(p => { p.year = Number(y); p.ownerKey = mhOwnerKey(TEAMS[p.teamId]); p.owner = L[p.teamId] || p.teamName; });
+  return picks;
+}
+function draftSeasons() {
+  return Object.keys(ALL_SEASONS).filter(y => (ALL_SEASONS[y].draftPicks || []).length).map(Number).sort((a, b) => b - a);
+}
+function toggleDraftYear(y) {
+  if (y === 'all') draftYears.clear(); else if (draftYears.has(y)) draftYears.delete(y); else draftYears.add(y);
+  renderDraftRecapTab();
+}
 
 function renderDraftRecapTab() {
   const container = document.getElementById('view-draftrecap');
-  const picks = computeDraftRecap();
+  const seasons = draftSeasons();
+  const yearsSel = seasons.filter(y => draftYears.size === 0 || draftYears.has(y));
+  const picks = [];
+  yearsSel.forEach(y => picks.push(...draftPicksForSeason(y)));
   draftRecapAllPicks = picks;
 
-  if (picks.length === 0) {
+  if (seasons.length === 0) {
     container.innerHTML = `
       <section class="block">
         <h2>Draft Recap</h2>
@@ -2216,8 +2263,14 @@ function renderDraftRecapTab() {
     return;
   }
 
-  const teamIds = Object.keys(TEAMS);
+  // Owners present in the selected drafts (chips use owner last names; same owner is one chip across years)
+  const owners = []; const seen = new Set();
+  [...picks].sort((a, b) => b.year - a.year).forEach(p => { if (!seen.has(p.ownerKey)) { seen.add(p.ownerKey); owners.push({ key: p.ownerKey, name: p.owner }); } });
+  owners.sort((a, b) => a.name.localeCompare(b.name));
+  if (draftRecapFilters.team !== 'all' && !seen.has(draftRecapFilters.team)) draftRecapFilters.team = 'all';
   const positions = [...new Set(picks.map(p => p.pos).filter(Boolean))].sort();
+  if (draftRecapFilters.pos !== 'all' && !positions.includes(draftRecapFilters.pos)) draftRecapFilters.pos = 'all';
+  const esc = v => String(v).replace(/"/g, '&quot;');
 
   container.innerHTML = `
     <section class="block">
@@ -2238,18 +2291,24 @@ function renderDraftRecapTab() {
         Both use total season points including bench scoring, since this grades the pick itself, not how it was
         managed. Season totals come from ESPN's full player pool, so they're accurate even for players who were
         dropped and never picked up again; a pick is only marked "incomplete" in the rare case that data isn't
-        available either. Click a column header to sort.
+        available either. Grades are computed within each season's draft. Years starts on the selected season; pick
+        several, or All, to compare drafts across years. Teams are shown by owner. Click a column header to sort.
       </p>
-      <div class="filter-row">
-        <select id="draftRecapTeamFilter">
-          <option value="all">All Teams</option>
-          ${teamIds.map(id => `<option value="${id}">${teamName(TEAMS[id])}</option>`).join('')}
-        </select>
-        <select id="draftRecapPosFilter" data-chips="Position">
-          <option value="all">All Positions</option>
-          ${positions.map(p => `<option value="${p}">${p}</option>`).join('')}
-        </select>
+      <div class="chip-group-lbl">Years</div>
+      <div class="chip-row scroll-x">
+        <button type="button" class="chip ${draftYears.size === 0 ? 'on' : ''}" onclick="toggleDraftYear('all')">All</button>
+        ${seasons.map(y => `<button type="button" class="chip ${draftYears.has(y) ? 'on' : ''}" onclick="toggleDraftYear(${y})">${y}</button>`).join('')}
       </div>
+      <div class="chip-group-lbl">Team</div>
+      <select id="draftRecapTeamFilter" data-chips="Team">
+        <option value="all">All</option>
+        ${owners.map(o => `<option value="${esc(o.key)}">${o.name}</option>`).join('')}
+      </select>
+      <div class="chip-group-lbl">Position</div>
+      <select id="draftRecapPosFilter" data-chips="Position">
+        <option value="all">All</option>
+        ${positions.map(p => `<option value="${p}">${p}</option>`).join('')}
+      </select>
       <div id="draftRecapTableWrap"></div>
     </section>
   `;
@@ -2272,7 +2331,7 @@ function renderDraftRecapTab() {
 
 function applyDraftRecapFilters(picks) {
   return picks.filter(p => {
-    if (draftRecapFilters.team !== 'all' && String(p.teamId) !== String(draftRecapFilters.team)) return false;
+    if (draftRecapFilters.team !== 'all' && p.ownerKey !== draftRecapFilters.team) return false;
     if (draftRecapFilters.pos !== 'all' && p.pos !== draftRecapFilters.pos) return false;
     return true;
   });
@@ -2290,6 +2349,7 @@ function renderDraftRecapTable(picks) {
     return dir === 'asc' ? av - bv : bv - av;
   });
 
+  const multiYear = new Set(picks.map(p => p.year)).size > 1;
   const arrow = k => draftRecapSort.key === k ? (draftRecapSort.dir === 'asc' ? ' \u25B2' : ' \u25BC') : '';
   const col = (k, label) => `<th class="num sortable" onclick="setDraftRecapSort('${k}')">${label}${arrow(k)}</th>`;
 
@@ -2299,9 +2359,10 @@ function renderDraftRecapTable(picks) {
     <div class="table-scroll">
     <table class="tight-table">
       <thead><tr>
+        ${multiYear ? col('year', 'Yr') : ''}
         ${col('round', 'Rd')}
         ${col('overall', 'Pick')}
-        <th class="sortable" onclick="setDraftRecapSort('teamName')">Team${arrow('teamName')}</th>
+        <th class="sortable" onclick="setDraftRecapSort('owner')">Owner${arrow('owner')}</th>
         <th class="sortable" onclick="setDraftRecapSort('playerName')">Player${arrow('playerName')}</th>
         <th class="sortable" onclick="setDraftRecapSort('pos')">Pos${arrow('pos')}</th>
         ${col('points', 'Points')}
@@ -2319,9 +2380,10 @@ function renderDraftRecapTable(picks) {
           const wgLabel = wg === null || wg === undefined ? '—' : (wg > 0 ? `+${wg.toFixed(2)}` : wg.toFixed(2));
           return `
           <tr>
+            ${multiYear ? `<td class="num">${p.year}</td>` : ''}
             <td class="num">${p.round}</td>
             <td class="num">${p.overall}</td>
-            <td class="team">${p.teamName}</td>
+            <td class="team">${p.owner}</td>
             <td>${p.playerName}${p.dataIncomplete ? ' <span style="color:var(--text-muted); font-size:11px;">(incomplete)</span>' : ''}</td>
             <td class="num">${p.pos || '—'}</td>
             <td class="num">${p.points !== null ? p.points.toFixed(1) : '—'}</td>
@@ -2330,7 +2392,7 @@ function renderDraftRecapTable(picks) {
             <td class="num" style="color:${gradeColor}; font-weight:700;">${gradeLabel}</td>
             <td class="num" style="color:${wgColor}; font-weight:700;">${wgLabel}</td>
           </tr>`;
-        }).join('') || '<tr><td colspan="10" class="placeholder">No picks match this filter.</td></tr>'}
+        }).join('') || '<tr><td colspan="11" class="placeholder">No picks match this filter.</td></tr>'}
       </tbody>
     </table>
     </div>
@@ -2342,7 +2404,7 @@ function setDraftRecapSort(key) {
     draftRecapSort.dir = draftRecapSort.dir === 'asc' ? 'desc' : 'asc';
   } else {
     draftRecapSort.key = key;
-    draftRecapSort.dir = (key === 'teamName' || key === 'playerName' || key === 'pos') ? 'asc' : 'desc';
+    draftRecapSort.dir = (key === 'owner' || key === 'playerName' || key === 'pos') ? 'asc' : 'desc';
   }
   renderDraftRecapTable(applyDraftRecapFilters(draftRecapAllPicks));
 }
@@ -2626,7 +2688,7 @@ function renderWaiversTab() {
       <p class="sub">Waiver claims processed on a given date</p>
       <div class="filter-row">
         <label>View Date
-          <select id="faOfferDate" data-chips="View date">
+          <select id="faOfferDate">
             ${offerDates.map(d => `<option value="${d}" ${d === faOfferDateFilter ? 'selected' : ''}>${new Date(d + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</option>`).join('') || '<option value="">No dates available</option>'}
           </select>
         </label>
@@ -3127,7 +3189,7 @@ function chipify(sel) {
   sel.dataset.chipSig = sig;
   sel.classList.add('chipped');
   const row = document.createElement('div');
-  row.className = 'chip-row' + (sel.options.length > 8 ? ' scroll-x' : '');
+  row.className = 'chip-row scroll-x';
   row.dataset.auto = '1';
   row.setAttribute('role', 'group'); row.setAttribute('aria-label', sel.dataset.chips || 'Filter');
   [...sel.options].forEach(o => {
