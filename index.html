@@ -354,6 +354,8 @@
   .stat-sheet .close { float: right; }
 
   html, body, button, a, select, input, th, td, .chip, .card-h { touch-action: manipulation; }
+  header.top { transition: transform .22s ease; will-change: transform; }
+  header.top.hide { transform: translateY(-105%); }
   header.top h1 { flex: 1; }
   header.top .meta { order: 3; flex-basis: 100%; }
   .hdr-links { order: 4; flex-basis: 100%; display: flex; gap: 8px; }
@@ -3185,6 +3187,22 @@ let tabBeforeHeaderView = 'standings';
     window.scrollTo(0, 0);
   }));
   document.querySelectorAll('nav.tabs button').forEach(b => b.addEventListener('click', () => btns.forEach(x => x.classList.remove('on'))));
+})();
+// Header slides away when scrolling down and returns on scroll up (or at the top)
+(function () {
+  const hdr = document.querySelector('header.top');
+  let lastY = window.scrollY, ticking = false;
+  window.addEventListener('scroll', () => {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(() => {
+      const y = Math.max(0, window.scrollY), d = y - lastY;
+      if (y < 60 || d < -6) hdr.classList.remove('hide');
+      else if (d > 6 && !document.querySelector('section.card.expanded')) hdr.classList.add('hide');
+      if (Math.abs(d) > 6 || y < 60) lastY = y;
+      ticking = false;
+    });
+  }, { passive: true });
+  document.querySelectorAll('nav.tabs button, #hdrLinks .hdr-btn').forEach(b => b.addEventListener('click', () => hdr.classList.remove('hide')));
 })();
 // No double-tap or pinch zoom
 ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault()));
