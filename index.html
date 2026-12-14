@@ -2729,16 +2729,26 @@ function projectedSeedOrder() {
   return order;
 }
 
+// teamId -> owner last name for the selected season (first listed owner; first initial added if two share a last name)
+function ownerLabels() {
+  const lab = {}, count = {};
+  Object.values(TEAMS).forEach(t => { lab[t.id] = mhLastName(mhOwnerKey(t), teamName(t)); count[lab[t.id]] = (count[lab[t.id]] || 0) + 1; });
+  Object.values(TEAMS).forEach(t => { if (count[lab[t.id]] > 1) { const m = mhMemberNames()[mhOwnerKey(t)]; if (m && m.first) lab[t.id] = m.first[0] + '. ' + lab[t.id]; } });
+  return lab;
+}
+
 // { seeds: [{seed, id, name, wins, losses, ties, pf, tie}], official: bool }
 function computePlayoffSeeds() {
   const { reg } = playoffSettings();
   const official = (LEAGUE.schedule || []).some(m => m.matchupPeriodId > reg && m.away);
   const order = projectedSeedOrder();
+  const L = ownerLabels();
+  order.forEach(t => { t.name = L[t.id] || t.name; });
   const byId = {}; order.forEach(t => { byId[t.id] = t; });
   let seeds;
   if (official) {
     seeds = Object.values(TEAMS).filter(t => t.playoffSeed > 0).sort((a, b) => a.playoffSeed - b.playoffSeed)
-      .map(t => ({ seed: t.playoffSeed, id: t.id, name: teamName(t), wins: (byId[t.id] || {}).wins, losses: (byId[t.id] || {}).losses, ties: (byId[t.id] || {}).ties, pf: (byId[t.id] || {}).pf, tie: (byId[t.id] || {}).tie }));
+      .map(t => ({ seed: t.playoffSeed, id: t.id, name: L[t.id] || teamName(t), wins: (byId[t.id] || {}).wins, losses: (byId[t.id] || {}).losses, ties: (byId[t.id] || {}).ties, pf: (byId[t.id] || {}).pf, tie: (byId[t.id] || {}).tie }));
   } else {
     seeds = order.map((t, i) => ({ seed: i + 1, id: t.id, name: t.name, wins: t.wins, losses: t.losses, ties: t.ties, pf: t.pf, tie: t.tie }));
   }
@@ -2878,11 +2888,11 @@ function renderPlayoffBracketTab() {
   if (!LEAGUE || Object.keys(TEAMS).length < 4) { container.innerHTML = '<p class="placeholder">No league data yet.</p>'; return; }
   const model = buildBracketModel();
   const { seeds, official } = model;
-  const nameOf = id => teamName(TEAMS[id]);
+  const nameOf = id => ownerLabels()[id] || teamName(TEAMS[id]);
 
   const seedTable = `
     <div class="table-scroll"><table class="no-heat">
-      <thead><tr><th class="num">Seed</th><th>Team</th><th class="num">Record</th><th class="num">PF</th><th>Note</th></tr></thead>
+      <thead><tr><th class="num">Seed</th><th>Owner</th><th class="num">Record</th><th class="num">PF</th><th>Note</th></tr></thead>
       <tbody>${seeds.map(t => `<tr class="${t.seed === n ? 'cutline' : ''}">
         <td class="num">${t.seed}</td><td class="team">${t.name}</td>
         <td class="num">${t.wins === undefined ? '—' : t.wins + '-' + t.losses + (t.ties ? '-' + t.ties : '')}</td>
