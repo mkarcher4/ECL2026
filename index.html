@@ -568,6 +568,11 @@ function activateSeason(season) {
 
   renderStandings();
   renderMatchupsTab();
+  // Refresh whichever other view is open so it follows the season selected in the header
+  const av = document.querySelector('.view.active');
+  const fn = av && { 'view-teamcompare': renderTeamComparisonTab, 'view-draftrecap': renderDraftRecapTab, 'view-waivers': renderWaiversTab, 'view-playoffs': renderPlayoffBracketTab }[av.id];
+  if (fn) { try { fn(); } catch (e) { console.error(e); } }
+  else if (av && av.id === 'view-boxscore') document.querySelector('nav.tabs button[data-tab="matchups"]').click();
 }
 
 function buildWeeklyAndMatchups(data) {
