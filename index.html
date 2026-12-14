@@ -365,6 +365,19 @@
   .bye-line { font-size: 12.5px; color: var(--text-muted); margin: 0 0 8px; }
   tr.cutline td { border-bottom: 2px solid var(--gold) !important; }
   .bracket-game .side .name { font-size: 13px; }
+  /* Matchups: all 6 games of a 12-team week fit one phone screen */
+  @media (max-width: 640px) {
+    .matchup-grid { gap: 6px; }
+    .matchup-card { padding: 7px 10px; gap: 6px; border-radius: 10px; }
+    .matchup-card .side .name { font-size: 12.5px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+    .matchup-card .side { min-width: 0; gap: 0; }
+    .matchup-card .side .score { font-size: 18px; line-height: 1.15; }
+    .matchup-card .proj-line { font-size: 10.5px; margin-top: 0; }
+    .matchup-card .vs { font-size: 10px; padding: 0 2px; }
+    .bracket-game .side .name { white-space: normal; }
+    #view-matchups .week-picker { margin-bottom: 10px; }
+    #view-matchups .chip-row { margin-bottom: 0; }
+  }
   td.num, th.num { white-space: nowrap; }
   #rotoScoringTableWrap .table-scroll table { width: 100%; }
   table.no-heat td, table.no-heat th { white-space: normal; }
