@@ -354,6 +354,13 @@
   .stat-sheet .close { float: right; }
 
   td.num, th.num { white-space: nowrap; }
+  #rotoScoringTableWrap .table-scroll table { width: 100%; }
+  table.no-heat td, table.no-heat th { white-space: normal; }
+  table.no-heat td.num, table.no-heat th.num { white-space: nowrap; }
+  .table-scroll table.no-heat td:first-child, .table-scroll table.no-heat th:first-child { max-width: none !important; overflow: visible; text-overflow: clip; }
+  #matchupHistoryWrap .chip-row .chip { padding: 4px 10px; font-size: 12px; }
+  #matchupHistoryWrap table { width: 100%; }
+  #rotoScoringTableWrap td:first-child, #rotoScoringTableWrap th:first-child { max-width: none !important; white-space: normal; overflow: visible; text-overflow: clip; }
   @media (max-width: 640px) { .table-scroll th, .table-scroll td { padding-left: 3px; padding-right: 3px; } .table-scroll td:first-child, .table-scroll th:first-child { max-width: 84px; } .table-scroll .tight-table td.team { max-width: 70px; } }
   /* Bottom bar fits the app view: sticky bar inside a full-height column (fixed bars misplace on iOS home-screen apps) */
   html { height: 100%; }
@@ -1630,11 +1637,107 @@ function renderTeamComparisonTab() {
       </p>
       <div id="rotoScoringTableWrap"></div>
     </section>
+    <section class="block">
+      <h2>Matchup History</h2>
+      <p class="sub">
+        Head-to-head results for this season's completed regular-season weeks. Pick one or more teams under For and
+        Against to see the For team's record against those opponents. Leave a group on All to include every team. With
+        Against on All you get each For team's overall record; pick specific opponents to see each pairing.
+        Small selections also list the individual games. Win/loss is the actual head-to-head result.
+      </p>
+      <div id="matchupHistoryWrap"></div>
+    </section>
   `;
 
   renderWeeklyScoringTable();
   renderPositionBreakdownTable();
   renderRotoScoringTable();
+  renderMatchupHistory();
+}
+
+// ---------- Matchup History ----------
+let mhFor = new Set(), mhAgainst = new Set();
+
+function completedGames() {
+  const games = [];
+  Object.keys(MATCHUPS_BY_WEEK).map(Number).sort((a, b) => a - b).forEach(week => {
+    if (!WEEKLY[week] || WEEKLY[week].length === 0) return; // regular-season completed weeks only
+    (MATCHUPS_BY_WEEK[week] || []).forEach(m => {
+      if (m.awayId === null || m.awayId === undefined || m.awayScore === null || m.homeScore === null) return;
+      games.push({ week, a: String(m.homeId), b: String(m.awayId), as: m.homeScore, bs: m.awayScore });
+    });
+  });
+  return games;
+}
+
+function toggleMH(side, id) {
+  const set = side === 'for' ? mhFor : mhAgainst;
+  if (id === 'all') set.clear();
+  else if (set.has(id)) set.delete(id); else set.add(id);
+  renderMatchupHistory();
+}
+
+function renderMatchupHistory() {
+  const wrap = document.getElementById('matchupHistoryWrap');
+  if (!wrap) return;
+  const ids = Object.keys(TEAMS);
+  [mhFor, mhAgainst].forEach(set => [...set].forEach(id => { if (!TEAMS[id]) set.delete(id); }));
+  const forIds = mhFor.size ? ids.filter(i => mhFor.has(i)) : ids;
+  const againstAll = mhAgainst.size === 0 || mhAgainst.size === ids.length;
+  const againstIds = againstAll ? ids : ids.filter(i => mhAgainst.has(i));
+  const nm = id => teamName(TEAMS[id]);
+
+  const chips = (side, set) => `
+    <div class="chip-group-lbl">${side === 'for' ? 'For' : 'Against'}</div>
+    <div class="chip-row">
+      <button type="button" class="chip ${set.size === 0 ? 'on' : ''}" onclick="toggleMH('${side}','all')">All</button>
+      ${ids.map(id => `<button type="button" class="chip ${set.has(id) ? 'on' : ''}" onclick="toggleMH('${side}','${id}')">${nm(id)}</button>`).join('')}
+    </div>`;
+
+  // rec[f][a] = {w,l,t,pf,pa,games:[]}
+  const rec = {};
+  const add = (f, a, week, pf, pa) => {
+    rec[f] = rec[f] || {}; const r = rec[f][a] = rec[f][a] || { w: 0, l: 0, t: 0, pf: 0, pa: 0, games: [] };
+    if (pf > pa) r.w++; else if (pf < pa) r.l++; else r.t++;
+    r.pf += pf; r.pa += pa; r.games.push({ week, pf, pa });
+  };
+  completedGames().forEach(g => { add(g.a, g.b, g.week, g.as, g.bs); add(g.b, g.a, g.week, g.bs, g.as); });
+
+  const recStr = r => `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`;
+  let rows = [];
+  if (againstAll) {
+    forIds.forEach(f => {
+      const agg = { w: 0, l: 0, t: 0, pf: 0, pa: 0, games: [] };
+      Object.keys(rec[f] || {}).forEach(a => { if (!againstIds.includes(a)) return; const r = rec[f][a]; agg.w += r.w; agg.l += r.l; agg.t += r.t; agg.pf += r.pf; agg.pa += r.pa; agg.games.push(...r.games.map(g => ({ ...g, opp: a }))); });
+      if (agg.games.length) rows.push({ f, a: null, r: agg });
+    });
+  } else {
+    forIds.forEach(f => againstIds.forEach(a => {
+      if (f === a || !rec[f] || !rec[f][a]) return;
+      rows.push({ f, a, r: { ...rec[f][a], games: rec[f][a].games.map(g => ({ ...g, opp: a })) } });
+    }));
+  }
+  rows.sort((x, y) => (y.r.w - y.r.l) - (x.r.w - x.r.l) || (y.r.pf - y.r.pa) - (x.r.pf - x.r.pa));
+
+  const diffCell = (pf, pa) => { const d = pf - pa; return `<td class="num" style="color:${d > 0 ? 'var(--win)' : d < 0 ? 'var(--loss)' : 'var(--text-muted)'}">${d > 0 ? '+' : ''}${d.toFixed(1)}</td>`; };
+  const table = rows.length ? `
+    <div class="table-scroll"><table class="no-heat">
+      <thead><tr><th>For</th><th>${againstAll ? 'Against' : 'Against'}</th><th class="num">Record</th><th class="num">PF</th><th class="num">PA</th><th class="num">Diff</th></tr></thead>
+      <tbody>${rows.map(x => `<tr><td class="team">${nm(x.f)}</td><td>${x.a === null ? '<span class="faint">' + (mhAgainst.size ? 'Selected' : 'All teams') + '</span>' : nm(x.a)}</td><td class="num">${recStr(x.r)}</td><td class="num">${x.r.pf.toFixed(1)}</td><td class="num">${x.r.pa.toFixed(1)}</td>${diffCell(x.r.pf, x.r.pa)}</tr>`).join('')}</tbody>
+    </table></div>` : '<p class="placeholder">No completed matchups for this selection.</p>';
+
+  // Game log for small selections
+  const log = [];
+  rows.forEach(x => x.r.games.forEach(g => log.push({ f: x.f, ...g })));
+  log.sort((x, y) => x.week - y.week);
+  const logHtml = log.length && log.length <= 14 ? `
+    <div class="compact-label" style="margin-top:14px; color:var(--text-muted);">Games</div>
+    <div class="table-scroll"><table class="no-heat">
+      <thead><tr><th class="num">Wk</th><th>For</th><th class="num">Pts</th><th>Against</th><th class="num">Pts</th></tr></thead>
+      <tbody>${log.map(g => { const w = g.pf > g.pa, l = g.pf < g.pa; return `<tr><td class="num">${g.week}</td><td class="team">${nm(g.f)}</td><td class="num" style="color:${w ? 'var(--win)' : l ? 'var(--loss)' : 'var(--text)'}">${g.pf.toFixed(1)}</td><td>${g.opp ? nm(g.opp) : ''}</td><td class="num">${g.pa.toFixed(1)}</td></tr>`; }).join('')}</tbody>
+    </table></div>` : '';
+
+  wrap.innerHTML = chips('for', mhFor) + chips('against', mhAgainst) + table + logHtml;
 }
 
 function renderPositionBreakdownTable() {
@@ -2695,7 +2798,7 @@ function heatTable(t) {
     });
   }
 }
-function heatAll() { document.querySelectorAll('#view-teamcompare section.card table').forEach(t => { if (t.tBodies[0]) heatTable(t); }); }
+function heatAll() { document.querySelectorAll('#view-teamcompare section.card table:not(.no-heat)').forEach(t => { if (t.tBodies[0]) heatTable(t); }); }
 function fitAll() { document.querySelectorAll('section.card').forEach(fitCard); }
 
 function chipSync(sel) {
@@ -2714,6 +2817,7 @@ function chipify(sel) {
   sel.classList.add('chipped');
   const row = document.createElement('div');
   row.className = 'chip-row' + (sel.options.length > 8 ? ' scroll-x' : '');
+  row.dataset.auto = '1';
   row.setAttribute('role', 'group'); row.setAttribute('aria-label', sel.dataset.chips || 'Filter');
   [...sel.options].forEach(o => {
     const c = document.createElement('button');
@@ -2731,7 +2835,7 @@ function enhance() {
   enhancing = true;
   try {
     // Chip rows must sit directly after their select; drop orphans.
-    document.querySelectorAll('#app .chip-row').forEach(r => { const p = r.previousElementSibling; if (!p || p.tagName !== 'SELECT' || !p.dataset.chips) r.remove(); });
+    document.querySelectorAll('#app .chip-row[data-auto]').forEach(r => { const p = r.previousElementSibling; if (!p || p.tagName !== 'SELECT' || !p.dataset.chips) r.remove(); });
     document.querySelectorAll('#app section.block').forEach(decorateCard);
     document.querySelectorAll('#app select[data-chips]').forEach(chipify);
     heatAll();
