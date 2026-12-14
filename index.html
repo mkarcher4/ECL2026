@@ -2,12 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>East Cobb League</title>
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-512.png">
 <meta name="apple-mobile-web-app-title" content="East Cobb League">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#10151c">
 <style>
   :root {
@@ -351,6 +352,20 @@
   .stat-sheet tfoot td { font-weight: 800; border-top: 2px solid var(--border); }
   .stat-sheet .ssum { color: var(--text-muted); font-size: 12.5px; margin: 0 0 10px; }
   .stat-sheet .close { float: right; }
+
+  td.num, th.num { white-space: nowrap; }
+  @media (max-width: 640px) { .table-scroll th, .table-scroll td { padding-left: 3px; padding-right: 3px; } .table-scroll td:first-child, .table-scroll th:first-child { max-width: 84px; } .table-scroll .tight-table td.team { max-width: 70px; } }
+  /* Bottom bar fits the app view: sticky bar inside a full-height column (fixed bars misplace on iOS home-screen apps) */
+  html { height: 100%; }
+  body { min-height: 100%; display: flex; flex-direction: column; }
+  .wrap { flex: 1 0 auto; width: 100%; display: flex; flex-direction: column; padding-bottom: 0; }
+  #app { flex: 1 0 auto; flex-direction: column; }
+  nav.tabs { position: sticky; bottom: 0; left: auto; right: auto; order: 99; margin: auto -12px 0; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); width: auto; box-sizing: border-box; }
+  .view { padding-bottom: 14px; }
+  nav.tabs button { min-width: 0; padding: 7px 0 5px; font-size: 10px; letter-spacing: 0; }
+  nav.tabs button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  nav.tabs button svg { width: 20px; height: 20px; }
+  @media (min-width: 900px) { #app { flex: 0 0 auto; } nav.tabs { position: static; order: -1; margin: 0 0 18px; } .wrap { padding-bottom: 60px; } }
 </style>
 </head>
 <body>
@@ -466,7 +481,7 @@ function loadLeague(data) {
     }
 
     document.getElementById('loaderCard').style.display = 'none';
-    document.getElementById('app').style.display = 'block';
+    document.getElementById('app').style.display = 'flex';
     document.getElementById('headerSyncBtn').style.display = 'inline-block';
 
     activateSeason(AVAILABLE_SEASONS[0]);
@@ -735,27 +750,6 @@ function computeWhatIfStandings() {
   })).sort((a, b) => b.wins - a.wins || b.pf - a.pf);
 }
 
-function computeMedianWhatIfStandings() {
-  const weeklyOptimal = buildOptimalWeeklyScores();
-  const tally = {};
-  Object.keys(TEAMS).forEach(id => { tally[id] = { wins: 0, losses: 0, ties: 0, pf: 0 }; });
-
-  Object.entries(weeklyOptimal).forEach(([wk, scores]) => {
-    if (scores.length < 2) return;
-    const med = median(scores.map(s => s.points));
-    scores.forEach(s => {
-      if (!tally[s.teamId]) tally[s.teamId] = { wins: 0, losses: 0, ties: 0, pf: 0 };
-      tally[s.teamId].pf += s.points;
-      if (s.points > med) tally[s.teamId].wins++;
-      else if (s.points < med) tally[s.teamId].losses++;
-      else tally[s.teamId].ties++;
-    });
-  });
-
-  return Object.entries(tally).map(([id, v]) => ({
-    id, name: teamName(TEAMS[id]), ...v
-  })).sort((a, b) => b.wins - a.wins || b.pf - a.pf);
-}
 
 // Maps team id -> its W-L(-T) record string for a given standings list,
 // e.g. "6-3" or "6-3-1" if there are ties.
@@ -850,15 +844,15 @@ function benchPointsMap(standard, whatIf) {
 
 // Builds one flat, sortable row per team combining every standings table's
 // record plus the trend stats, for the Standings Comparison table.
-function computeStandingsComparisonRows(standard, med, whatIf, medianWhatIf, streaks, luck, efficiency, benchPts) {
+function computeStandingsComparisonRows(standard, med, whatIf, streaks, luck, efficiency, benchPts) {
   const medById = {}; med.forEach(t => { medById[t.id] = t; });
   const whatIfById = {}; whatIf.forEach(t => { whatIfById[t.id] = t; });
-  const medianWhatIfById = {}; medianWhatIf.forEach(t => { medianWhatIfById[t.id] = t; });
 
   const recordStr = t => t ? `${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}` : '—';
 
   return standard.map(t => {
-    const m = medById[t.id], w = whatIfById[t.id], mw = medianWhatIfById[t.id];
+    const m = medById[t.id], w = whatIfById[t.id];
+    const sm = m ? { wins: t.wins + m.wins, losses: t.losses + m.losses, ties: (t.ties || 0) + (m.ties || 0) } : null;
     const streak = streaks[t.id] || { label: '—', cls: '' };
     let streakVal = 0;
     if (streak.label && streak.label !== '—') {
@@ -874,8 +868,8 @@ function computeStandingsComparisonRows(standard, med, whatIf, medianWhatIf, str
       medianRecord: recordStr(m),
       whatIfWins: w ? w.wins : null,
       whatIfRecord: recordStr(w),
-      medianWhatIfWins: mw ? mw.wins : null,
-      medianWhatIfRecord: recordStr(mw),
+      smWins: sm ? sm.wins : null,
+      smRecord: recordStr(sm),
       streakVal,
       streakLabel: streak.label,
       streakCls: streak.cls,
@@ -919,12 +913,12 @@ function renderStandingsComparisonTable() {
         <th class="sortable" onclick="setStandingsComparisonSort('name')">Team${arrow('name')}</th>
         ${col('seasonWins', 'Season')}
         ${col('medianWins', 'Median')}
+        ${col('smWins', 'S+M')}
         ${col('whatIfWins', 'What If')}
-        ${col('medianWhatIfWins', 'Median What If')}
-        ${col('streakVal', 'Win Streak')}
-        ${col('luck', 'Luck Index')}
-        ${col('efficiency', 'Manager Eff %')}
-        ${col('benchPts', 'Pts Left on Bench')}
+        ${col('streakVal', 'W/L')}
+        ${col('luck', 'Luck')}
+        ${col('efficiency', 'Eff %')}
+        ${col('benchPts', 'Bench')}
       </tr></thead>
       <tbody>
         ${sorted.map(t => `
@@ -932,8 +926,8 @@ function renderStandingsComparisonTable() {
             <td class="team">${t.name}</td>
             <td class="num">${t.seasonRecord}</td>
             <td class="num">${t.medianRecord}</td>
+            <td class="num">${t.smRecord}</td>
             <td class="num">${t.whatIfRecord}</td>
-            <td class="num">${t.medianWhatIfRecord}</td>
             <td class="num"><span class="${t.streakCls}">${t.streakLabel}</span></td>
             <td class="num">${luckCellFn(t.luck)}</td>
             <td class="num">${t.efficiency !== null && t.efficiency !== undefined ? t.efficiency.toFixed(1) + '%' : '—'}</td>
@@ -974,13 +968,13 @@ function renderSeasonStandingsTable() {
   const wrap = document.getElementById('seasonStandingsTableWrap');
   if (!wrap) return;
   wrap.innerHTML = `
-    <table class="narrow-table">
+    <table>
       <thead><tr>
         <th></th>
         <th class="sortable" onclick="setSeasonStandingsSort('name')">Team${arrow('name')}</th>
         ${col('wins', 'Record')}
-        ${col('pf', 'Points For')}
-        ${col('pa', 'Points Against')}
+        ${col('pf', 'PF')}
+        ${col('pa', 'PA')}
       </tr></thead>
       <tbody>
         ${sorted.map((t, i) => `
@@ -1012,13 +1006,12 @@ function renderStandings() {
   const highScores = computeWeeklyHighScores();
   const lowScores = computeWeeklyLowScores();
   const whatIf = computeWhatIfStandings();
-  const medianWhatIf = computeMedianWhatIfStandings();
 
   const streaks = streakMap();
   const luck = luckIndexMap(standard, med);
   const efficiency = efficiencyMap(standard, whatIf);
   const benchPts = benchPointsMap(standard, whatIf);
-  standingsComparisonRows = computeStandingsComparisonRows(standard, med, whatIf, medianWhatIf, streaks, luck, efficiency, benchPts);
+  standingsComparisonRows = computeStandingsComparisonRows(standard, med, whatIf, streaks, luck, efficiency, benchPts);
   seasonStandingsRows = standard.map(t => ({
     id: t.id, name: t.name, wins: t.wins, losses: t.losses, ties: t.ties,
     record: `${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}`,
@@ -1052,36 +1045,22 @@ function renderStandings() {
       <div id="seasonStandingsTableWrap"></div>
     </section>
     <section class="block">
-      <h2>Weekly Extremes</h2>
-      <p class="sub">Highest and lowest scoring team each week — a High Score win earns the $${WEEKLY_PRIZE} weekly prize</p>
-      <div class="compact-grid">
-        <div>
-          <div class="compact-label" style="color:var(--win);">Highest Scorer</div>
-          <table class="narrow-table">
-            <thead><tr><th class="num">Week</th><th>Team</th><th class="num">Points</th></tr></thead>
-            <tbody>
-              ${highScores.map(h => `<tr><td class="num">${h.week}</td><td class="team">${h.name}</td><td class="num">${h.points.toFixed(1)}</td></tr>`).join('') || '<tr><td colspan="3" class="placeholder">No completed weeks yet.</td></tr>'}
-            </tbody>
-          </table>
-        </div>
-        <div>
-          <div class="compact-label" style="color:var(--loss);">Lowest Scorer</div>
-          <table class="narrow-table">
-            <thead><tr><th class="num">Week</th><th>Team</th><th class="num">Points</th></tr></thead>
-            <tbody>
-              ${lowScores.map(h => `<tr><td class="num">${h.week}</td><td class="team">${h.name}</td><td class="num">${h.points.toFixed(1)}</td></tr>`).join('') || '<tr><td colspan="3" class="placeholder">No completed weeks yet.</td></tr>'}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <h2>Weekly Scorers</h2>
+      <p class="sub">Highest and lowest scoring team each week. A high score win earns the $${WEEKLY_PRIZE} weekly prize. Regular-season completed weeks only.</p>
+      <table>
+        <thead><tr><th class="num">Wk</th><th style="color:var(--win)">High</th><th class="num">PTS</th><th style="color:var(--loss)">Low</th><th class="num">PTS</th></tr></thead>
+        <tbody>
+          ${highScores.map(h => { const l = lowScores.find(x => x.week === h.week); return `<tr><td class="num">${h.week}</td><td class="team">${h.name}</td><td class="num" style="color:var(--win)">${h.points.toFixed(1)}</td><td class="team">${l ? l.name : '—'}</td><td class="num" style="color:var(--loss)">${l ? l.points.toFixed(1) : '—'}</td></tr>`; }).join('') || '<tr><td colspan="5" class="placeholder">No completed weeks yet.</td></tr>'}
+        </tbody>
+      </table>
     </section>
     <section class="block">
       <h2>Standings Comparison</h2>
       <p class="sub">Each team's record across every standings table, plus season-long trend stats. Click a column header to sort.</p>
       <p class="sub">
-        Win Streak reflects consecutive actual results, most recent first. Luck Index is actual wins minus median wins
-        (positive = winning more than their scoring alone would predict). Manager Efficiency % is actual points scored
-        ÷ optimal lineup points. Points Left on Bench is the season total of optimal minus actual scoring. All figures
+        S+M is the season record and median record combined. W/L is the current streak of consecutive actual results. Luck is actual wins minus median wins
+        (positive = winning more than their scoring alone would predict). Eff % is actual points scored
+        ÷ optimal lineup points. Bench is the season total of points left on the bench: of optimal minus actual scoring. All figures
         only include regular-season, completed weeks.
       </p>
       <div id="standingsComparisonTableWrap"></div>
@@ -1103,16 +1082,6 @@ function renderStandings() {
         <thead><tr><th></th><th>Team</th><th class="num">What-If Record</th><th class="num">Optimal Points</th><th></th></tr></thead>
         <tbody>
           ${whatIf.map((t, i) => rowHtml(t, i, `<td></td>`)).join('') || '<tr><td colspan="4" class="placeholder">No box score data yet.</td></tr>'}
-        </tbody>
-      </table>
-    </section>
-    <section class="block">
-      <h2>Median What-If Standings</h2>
-      <p class="sub">Each week, optimal-lineup score above the 12-team median (of optimal scores) counts as a win; below counts as a loss</p>
-      <table class="narrow-table">
-        <thead><tr><th></th><th>Team</th><th class="num">Median What-If Record</th><th class="num">Optimal Points</th><th></th></tr></thead>
-        <tbody>
-          ${medianWhatIf.map((t, i) => rowHtml(t, i, `<td></td>`)).join('') || '<tr><td colspan="4" class="placeholder">No box score data yet.</td></tr>'}
         </tbody>
       </table>
     </section>
@@ -1494,8 +1463,8 @@ function openBoxScore(week, homeId, awayId) {
     </div></div>
     <p class="pts-hint">Tap a player's points for their stat line and how it scored.</p>
     <div class="roster-grid">
-      <section class="block" data-key="box-home"><h2>${teamName(home)}</h2><div class="table-scroll"><table><thead><tr><th></th><th>Player</th><th>OPP</th><th>GAME</th><th class="num">Pts</th></tr></thead><tbody>${homeRoster}</tbody></table></div></section>
-      <section class="block" data-key="box-away"><h2>${teamName(away)}</h2><div class="table-scroll"><table><thead><tr><th></th><th>Player</th><th>OPP</th><th>GAME</th><th class="num">Pts</th></tr></thead><tbody>${awayRoster}</tbody></table></div></section>
+      <section class="block" data-key="box-home" data-about="Red: a starter who scored less than an eligible bench player. Green: a bench player who outscored an eligible starter. Tap a player's points for the stat breakdown."><h2>${teamName(home)}</h2><div class="table-scroll"><table><thead><tr><th></th><th>Player</th><th>OPP</th><th>GAME</th><th class="num">Pts</th></tr></thead><tbody>${homeRoster}</tbody></table></div></section>
+      <section class="block" data-key="box-away" data-about="Red: a starter who scored less than an eligible bench player. Green: a bench player who outscored an eligible starter. Tap a player's points for the stat breakdown."><h2>${teamName(away)}</h2><div class="table-scroll"><table><thead><tr><th></th><th>Player</th><th>OPP</th><th>GAME</th><th class="num">Pts</th></tr></thead><tbody>${awayRoster}</tbody></table></div></section>
     </div>
   `;
   window.scrollTo(0, 0);
@@ -2662,11 +2631,13 @@ function decorateCard(sec) {
   while (sec.firstChild) body.appendChild(sec.firstChild);
   // Long explanations fold into an "About" disclosure so tables stay on screen.
   const subs = [...body.querySelectorAll(':scope > p.sub')];
-  if (subs.length > 1 || (subs.length === 1 && subs[0].textContent.length > 150)) {
+  const aboutText = sec.dataset.about;
+  if (subs.length || aboutText) {
     const d = document.createElement('details'); d.className = 'about';
     d.innerHTML = '<summary>About this table</summary>';
-    body.insertBefore(d, subs[0]);
+    body.insertBefore(d, subs[0] || body.firstChild);
     subs.forEach(p => d.appendChild(p));
+    if (aboutText && !subs.length) { const p = document.createElement('p'); p.className = 'sub'; p.textContent = aboutText; d.appendChild(p); }
   }
   sec.appendChild(head); sec.appendChild(body);
   if (collapsedCards[key]) sec.classList.add('collapsed');
@@ -2705,6 +2676,26 @@ function fitCard(sec) {
   });
   sec.classList.toggle('needs-expand', overflow);
 }
+// Compare tab: light red-to-green background per column (high = green, low = red).
+function heatTable(t) {
+  const rows = [...t.tBodies[0].rows].filter(r => r.cells.length > 2);
+  if (rows.length < 3) return;
+  const ncol = Math.max(...rows.map(r => r.cells.length));
+  for (let c = 0; c < ncol; c++) {
+    const cells = rows.map(r => r.cells[c]).filter(td => td && td.classList.contains('num'));
+    const vals = cells.map(td => parseFloat(td.textContent.replace(/[^0-9.\-]/g, '')));
+    const ok = vals.filter(v => !isNaN(v));
+    if (ok.length < 3) continue;
+    const min = Math.min(...ok), max = Math.max(...ok);
+    cells.forEach((td, i) => {
+      const v = vals[i];
+      if (isNaN(v) || max === min) { td.style.background = ''; return; }
+      const x = (v - min) / (max - min) * 2 - 1; // -1..1
+      td.style.background = x >= 0 ? `rgba(95,184,90,${(0.06 + 0.2 * x).toFixed(3)})` : `rgba(217,99,74,${(0.06 + 0.2 * -x).toFixed(3)})`;
+    });
+  }
+}
+function heatAll() { document.querySelectorAll('#view-teamcompare section.card table').forEach(t => { if (t.tBodies[0]) heatTable(t); }); }
 function fitAll() { document.querySelectorAll('section.card').forEach(fitCard); }
 
 function chipSync(sel) {
@@ -2743,6 +2734,7 @@ function enhance() {
     document.querySelectorAll('#app .chip-row').forEach(r => { const p = r.previousElementSibling; if (!p || p.tagName !== 'SELECT' || !p.dataset.chips) r.remove(); });
     document.querySelectorAll('#app section.block').forEach(decorateCard);
     document.querySelectorAll('#app select[data-chips]').forEach(chipify);
+    heatAll();
     fitAll();
   } finally { enhancing = false; }
 }
