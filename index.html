@@ -696,8 +696,8 @@ function computeMoneyTracker(champCheckboxChecked) {
 function renderMoneyTable(champCheckboxChecked) {
   const rows = computeMoneyTracker(champCheckboxChecked);
   return `
-    <table class="narrow-table">
-      <thead><tr><th></th><th>Team</th><th class="num">Weekly Wins</th><th class="num">Money Won</th><th class="num">Buy-In Owed</th><th class="num">Net</th></tr></thead>
+    <table>
+      <thead><tr><th></th><th>Team</th><th class="num">Wk W</th><th class="num">$</th><th class="num">Owed</th><th class="num">Net</th></tr></thead>
       <tbody>
         ${rows.map((t, i) => `
           <tr class="${i === 0 ? 'rank1' : ''}">
