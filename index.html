@@ -1695,7 +1695,8 @@ function renderTeamComparisonTab() {
     <section class="block">
       <h2>Matchup History</h2>
       <p class="sub">
-        Head-to-head results for this season's completed regular-season weeks. Pick one or more teams under For and
+        Head-to-head results for completed regular-season weeks (playoffs excluded). Years defaults to every season; pick
+        one or more to narrow it. Teams are matched across seasons by owner. Pick one or more teams under For and
         Against to see the For team's record against those opponents. Leave a group on All to include every team. With
         Against on All you get each For team's overall record; pick specific opponents to see each pairing.
         Small selections also list the individual games. Win/loss is the actual head-to-head result.
@@ -1711,7 +1712,7 @@ function renderTeamComparisonTab() {
 }
 
 // ---------- Matchup History ----------
-let mhFor = new Set(), mhAgainst = new Set();
+let mhFor = new Set(), mhAgainst = new Set(), mhYears = new Set();
 
 function completedGames() {
   const games = [];
@@ -1726,73 +1727,101 @@ function completedGames() {
 }
 
 function toggleMH(side, id) {
-  const set = side === 'for' ? mhFor : mhAgainst;
+  const set = side === 'for' ? mhFor : side === 'against' ? mhAgainst : mhYears;
   if (id === 'all') set.clear();
   else if (set.has(id)) set.delete(id); else set.add(id);
   renderMatchupHistory();
 }
 
+// Teams are matched across seasons by owner, shown under their name in the selected season.
+function mhOwnerKey(t) { return String((t && (t.primaryOwner || (t.owners && t.owners[0]))) || ('team-' + (t && t.id))); }
+
+// Every finished regular-season game, all seasons: {year, week, a, b (owner keys), as, bs, nameA, nameB}
+function allSeasonGames() {
+  const out = [];
+  Object.keys(ALL_SEASONS).forEach(y => {
+    const L = ALL_SEASONS[y]; if (!L) return;
+    const reg = (L.scheduleSettings && L.scheduleSettings.matchupPeriodCount) || 14;
+    const T = {}; (L.teams || []).forEach(t => { T[t.id] = t; });
+    (L.schedule || []).forEach(m => {
+      if (!m.away || !m.home || m.matchupPeriodId > reg) return;
+      if (m.winner !== 'HOME' && m.winner !== 'AWAY' && m.winner !== 'TIE') return;
+      const ta = T[m.home.teamId], tb = T[m.away.teamId]; if (!ta || !tb) return;
+      out.push({ year: Number(y), week: m.matchupPeriodId, a: mhOwnerKey(ta), b: mhOwnerKey(tb), as: m.home.totalPoints || 0, bs: m.away.totalPoints || 0, nameA: teamName(ta), nameB: teamName(tb) });
+    });
+  });
+  return out;
+}
+
 function renderMatchupHistory() {
   const wrap = document.getElementById('matchupHistoryWrap');
   if (!wrap) return;
-  const ids = Object.keys(TEAMS);
-  [mhFor, mhAgainst].forEach(set => [...set].forEach(id => { if (!TEAMS[id]) set.delete(id); }));
-  const forIds = mhFor.size ? ids.filter(i => mhFor.has(i)) : ids;
-  const againstAll = mhAgainst.size === 0 || mhAgainst.size === ids.length;
-  const againstIds = againstAll ? ids : ids.filter(i => mhAgainst.has(i));
-  const nm = id => teamName(TEAMS[id]);
+  const keepScroll = [...wrap.querySelectorAll('.chip-row')].map(r => r.scrollLeft);
+  const teams = Object.values(TEAMS).map(t => ({ key: mhOwnerKey(t), name: teamName(t) }));
+  const nameByKey = {}; teams.forEach(t => { nameByKey[t.key] = t.name; });
+  const allGames = allSeasonGames();
+  const years = [...new Set(allGames.map(g => g.year))].sort((a, b) => b - a);
+  [mhFor, mhAgainst].forEach(set => [...set].forEach(k => { if (!nameByKey[k]) set.delete(k); }));
+  [...mhYears].forEach(y => { if (!years.includes(y)) mhYears.delete(y); });
+  const nm = (k, fallback) => nameByKey[k] || fallback || 'Former team';
 
-  const chips = (side, set) => `
-    <div class="chip-group-lbl">${side === 'for' ? 'For' : 'Against'}</div>
-    <div class="chip-row">
+  const forKeys = mhFor.size ? teams.map(t => t.key).filter(k => mhFor.has(k)) : teams.map(t => t.key);
+  const againstAll = mhAgainst.size === 0 || mhAgainst.size === teams.length;
+  const againstKeys = againstAll ? null : teams.map(t => t.key).filter(k => mhAgainst.has(k));
+  const yearOk = y => mhYears.size === 0 || mhYears.has(y);
+
+  const chipRow = (side, set, items) => `
+    <div class="chip-row scroll-x">
       <button type="button" class="chip ${set.size === 0 ? 'on' : ''}" onclick="toggleMH('${side}','all')">All</button>
-      ${ids.map(id => `<button type="button" class="chip ${set.has(id) ? 'on' : ''}" onclick="toggleMH('${side}','${id}')">${nm(id)}</button>`).join('')}
+      ${items.map(it => `<button type="button" class="chip ${set.has(it.key) ? 'on' : ''}" data-id="${String(it.key).replace(/"/g, '&quot;')}" onclick="toggleMH('${side}', ${side === 'year' ? 'Number(this.dataset.id)' : 'this.dataset.id'})">${it.name}</button>`).join('')}
     </div>`;
+  const chips = `
+    <div class="chip-group-lbl">Years</div>${chipRow('year', mhYears, years.map(y => ({ key: y, name: String(y) })))}
+    <div class="chip-group-lbl">For</div>${chipRow('for', mhFor, teams)}
+    <div class="chip-group-lbl">Against</div>${chipRow('against', mhAgainst, teams)}`;
 
-  // rec[f][a] = {w,l,t,pf,pa,games:[]}
+  // rec[f][a] = {w,l,t,pf,pa,games}
   const rec = {};
-  const add = (f, a, week, pf, pa) => {
+  const add = (f, a, g, pf, pa, opp, oppName) => {
     rec[f] = rec[f] || {}; const r = rec[f][a] = rec[f][a] || { w: 0, l: 0, t: 0, pf: 0, pa: 0, games: [] };
     if (pf > pa) r.w++; else if (pf < pa) r.l++; else r.t++;
-    r.pf += pf; r.pa += pa; r.games.push({ week, pf, pa });
+    r.pf += pf; r.pa += pa; r.games.push({ year: g.year, week: g.week, pf, pa, opp: a, oppName });
   };
-  completedGames().forEach(g => { add(g.a, g.b, g.week, g.as, g.bs); add(g.b, g.a, g.week, g.bs, g.as); });
+  allGames.filter(g => yearOk(g.year)).forEach(g => { add(g.a, g.b, g, g.as, g.bs, g.b, g.nameB); add(g.b, g.a, g, g.bs, g.as, g.a, g.nameA); });
 
   const recStr = r => `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`;
-  let rows = [];
+  const rows = [];
   if (againstAll) {
-    forIds.forEach(f => {
+    forKeys.forEach(f => {
       const agg = { w: 0, l: 0, t: 0, pf: 0, pa: 0, games: [] };
-      Object.keys(rec[f] || {}).forEach(a => { if (!againstIds.includes(a)) return; const r = rec[f][a]; agg.w += r.w; agg.l += r.l; agg.t += r.t; agg.pf += r.pf; agg.pa += r.pa; agg.games.push(...r.games.map(g => ({ ...g, opp: a }))); });
+      Object.values(rec[f] || {}).forEach(r => { agg.w += r.w; agg.l += r.l; agg.t += r.t; agg.pf += r.pf; agg.pa += r.pa; agg.games.push(...r.games); });
       if (agg.games.length) rows.push({ f, a: null, r: agg });
     });
   } else {
-    forIds.forEach(f => againstIds.forEach(a => {
-      if (f === a || !rec[f] || !rec[f][a]) return;
-      rows.push({ f, a, r: { ...rec[f][a], games: rec[f][a].games.map(g => ({ ...g, opp: a })) } });
-    }));
+    forKeys.forEach(f => againstKeys.forEach(a => { if (f !== a && rec[f] && rec[f][a]) rows.push({ f, a, r: rec[f][a] }); }));
   }
   rows.sort((x, y) => (y.r.w - y.r.l) - (x.r.w - x.r.l) || (y.r.pf - y.r.pa) - (x.r.pf - x.r.pa));
 
   const diffCell = (pf, pa) => { const d = pf - pa; return `<td class="num" style="color:${d > 0 ? 'var(--win)' : d < 0 ? 'var(--loss)' : 'var(--text-muted)'}">${d > 0 ? '+' : ''}${d.toFixed(1)}</td>`; };
   const table = rows.length ? `
     <div class="table-scroll"><table class="no-heat">
-      <thead><tr><th>For</th><th>${againstAll ? 'Against' : 'Against'}</th><th class="num">Record</th><th class="num">PF</th><th class="num">PA</th><th class="num">Diff</th></tr></thead>
+      <thead><tr><th>For</th><th>Against</th><th class="num">Record</th><th class="num">PF</th><th class="num">PA</th><th class="num">Diff</th></tr></thead>
       <tbody>${rows.map(x => `<tr><td class="team">${nm(x.f)}</td><td>${x.a === null ? '<span class="faint">' + (mhAgainst.size ? 'Selected' : 'All teams') + '</span>' : nm(x.a)}</td><td class="num">${recStr(x.r)}</td><td class="num">${x.r.pf.toFixed(1)}</td><td class="num">${x.r.pa.toFixed(1)}</td>${diffCell(x.r.pf, x.r.pa)}</tr>`).join('')}</tbody>
     </table></div>` : '<p class="placeholder">No completed matchups for this selection.</p>';
 
-  // Game log for small selections
   const log = [];
   rows.forEach(x => x.r.games.forEach(g => log.push({ f: x.f, ...g })));
-  log.sort((x, y) => x.week - y.week);
+  log.sort((x, y) => x.year - y.year || x.week - y.week);
+  const multiYear = new Set(log.map(g => g.year)).size > 1;
   const logHtml = log.length && log.length <= 14 ? `
     <div class="compact-label" style="margin-top:14px; color:var(--text-muted);">Games</div>
     <div class="table-scroll"><table class="no-heat">
-      <thead><tr><th class="num">Wk</th><th>For</th><th class="num">Pts</th><th>Against</th><th class="num">Pts</th></tr></thead>
-      <tbody>${log.map(g => { const w = g.pf > g.pa, l = g.pf < g.pa; return `<tr><td class="num">${g.week}</td><td class="team">${nm(g.f)}</td><td class="num" style="color:${w ? 'var(--win)' : l ? 'var(--loss)' : 'var(--text)'}">${g.pf.toFixed(1)}</td><td>${g.opp ? nm(g.opp) : ''}</td><td class="num">${g.pa.toFixed(1)}</td></tr>`; }).join('')}</tbody>
+      <thead><tr>${multiYear ? '<th class="num">Yr</th>' : ''}<th class="num">Wk</th><th>For</th><th class="num">Pts</th><th>Against</th><th class="num">Pts</th></tr></thead>
+      <tbody>${log.map(g => { const w = g.pf > g.pa, l = g.pf < g.pa; return `<tr>${multiYear ? `<td class="num">${g.year}</td>` : ''}<td class="num">${g.week}</td><td class="team">${nm(g.f)}</td><td class="num" style="color:${w ? 'var(--win)' : l ? 'var(--loss)' : 'var(--text)'}">${g.pf.toFixed(1)}</td><td>${nm(g.opp, g.oppName)}</td><td class="num">${g.pa.toFixed(1)}</td></tr>`; }).join('')}</tbody>
     </table></div>` : '';
 
-  wrap.innerHTML = chips('for', mhFor) + chips('against', mhAgainst) + table + logHtml;
+  wrap.innerHTML = chips + table + logHtml;
+  wrap.querySelectorAll('.chip-row').forEach((r, i) => { r.scrollLeft = keepScroll[i] || 0; });
 }
 
 function renderPositionBreakdownTable() {
