@@ -1747,7 +1747,23 @@ function toggleMH(side, id) {
 }
 
 // Teams are matched across seasons by owner, shown under their name in the selected season.
-function mhOwnerKey(t) { return String((t && (t.primaryOwner || (t.owners && t.owners[0]))) || ('team-' + (t && t.id))); }
+function mhOwnerKey(t) { return String((t && ((t.owners && t.owners[0]) || t.primaryOwner)) || ('team-' + (t && t.id))); }
+
+// Owner last names (from ESPN league members, newest season first). Co-owned teams use the first owner.
+let mhMemberCache = null;
+function mhMemberNames() {
+  if (mhMemberCache && mhMemberCache.n === Object.keys(ALL_SEASONS).length) return mhMemberCache.map;
+  const map = {};
+  const cap = x => { x = String(x || '').trim(); return x ? x[0].toUpperCase() + x.slice(1) : ''; };
+  Object.keys(ALL_SEASONS).sort((a, b) => b - a).forEach(y => {
+    ((ALL_SEASONS[y] || {}).members || []).forEach(m => {
+      if (!map[m.id] && (m.lastName || m.firstName)) map[m.id] = { first: cap(m.firstName), last: cap(m.lastName) };
+    });
+  });
+  mhMemberCache = { n: Object.keys(ALL_SEASONS).length, map };
+  return map;
+}
+function mhLastName(key, fallback) { const m = mhMemberNames()[key]; return m && (m.last || m.first) ? (m.last || m.first) : (fallback || 'Former owner'); }
 
 // Every finished regular-season game, all seasons: {year, week, a, b (owner keys), as, bs, nameA, nameB}
 function allSeasonGames() {
@@ -1770,13 +1786,16 @@ function renderMatchupHistory() {
   const wrap = document.getElementById('matchupHistoryWrap');
   if (!wrap) return;
   const keepScroll = [...wrap.querySelectorAll('.chip-row')].map(r => r.scrollLeft);
-  const teams = Object.values(TEAMS).map(t => ({ key: mhOwnerKey(t), name: teamName(t) }));
+  const teams = Object.values(TEAMS).map(t => ({ key: mhOwnerKey(t), name: mhLastName(mhOwnerKey(t), teamName(t)) }));
+  // Two owners sharing a last name: add a first initial so every label is unique
+  const lastCount = {}; teams.forEach(t => { lastCount[t.name] = (lastCount[t.name] || 0) + 1; });
+  teams.forEach(t => { if (lastCount[t.name] > 1) { const m = mhMemberNames()[t.key]; if (m && m.first) t.name = m.first[0] + '. ' + t.name; } });
   const nameByKey = {}; teams.forEach(t => { nameByKey[t.key] = t.name; });
   const allGames = allSeasonGames();
   const years = [...new Set(allGames.map(g => g.year))].sort((a, b) => b - a);
   [mhFor, mhAgainst].forEach(set => [...set].forEach(k => { if (!nameByKey[k]) set.delete(k); }));
   [...mhYears].forEach(y => { if (!years.includes(y)) mhYears.delete(y); });
-  const nm = (k, fallback) => nameByKey[k] || fallback || 'Former team';
+  const nm = (k, fallback) => nameByKey[k] || mhLastName(k, fallback);
 
   const forKeys = mhFor.size ? teams.map(t => t.key).filter(k => mhFor.has(k)) : teams.map(t => t.key);
   const againstAll = mhAgainst.size === 0 || mhAgainst.size === teams.length;
