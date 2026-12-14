@@ -1019,6 +1019,36 @@ function setSeasonStandingsSort(key) {
   renderSeasonStandingsTable();
 }
 
+// Median / S+M / What-If standings: one shared sortable table (sort by record or PF)
+let simpleStandingsData = {};
+const simpleStandingsSort = { median: { key: 'wins', dir: 'desc' }, sm: { key: 'wins', dir: 'desc' }, whatif: { key: 'wins', dir: 'desc' } };
+function renderSimpleStandings(k) {
+  const wrap = document.getElementById('simple-' + k + '-wrap');
+  const d = simpleStandingsData[k];
+  if (!wrap || !d) return;
+  if (!d.rows.length) { wrap.innerHTML = '<p class="placeholder">No box score data yet.</p>'; return; }
+  const st = simpleStandingsSort[k];
+  const rows = [...d.rows].sort((a, b) => {
+    const p = st.key === 'pf' ? [a.pf, b.pf] : [a.wins - a.losses, b.wins - b.losses];
+    let r = st.dir === 'asc' ? p[0] - p[1] : p[1] - p[0];
+    if (r === 0) r = st.key === 'pf' ? (b.wins - a.wins) : (b.pf - a.pf);
+    return r;
+  });
+  const arrow = c => st.key === c ? (st.dir === 'asc' ? ' \u25B2' : ' \u25BC') : '';
+  wrap.innerHTML = `
+    <table>
+      <thead><tr><th></th><th>Team</th>
+        <th class="num sortable" onclick="setSimpleSort('${k}','wins')">${d.label}${arrow('wins')}</th>
+        <th class="num sortable" onclick="setSimpleSort('${k}','pf')">PF${arrow('pf')}</th></tr></thead>
+      <tbody>${rows.map((t, i) => `<tr class="${i === 0 ? 'rank1' : ''}"><td class="rank">${i + 1}</td><td class="team">${t.name}</td><td class="num">${t.wins}-${t.losses}${t.ties ? '-' + t.ties : ''}</td><td class="num">${t.pf.toFixed(1)}</td></tr>`).join('')}</tbody>
+    </table>`;
+}
+function setSimpleSort(k, key) {
+  const st = simpleStandingsSort[k];
+  if (st.key === key) st.dir = st.dir === 'asc' ? 'desc' : 'asc'; else { st.key = key; st.dir = 'desc'; }
+  renderSimpleStandings(k);
+}
+
 function renderStandings() {
   const standard = computeStandardStandings();
   const med = computeMedianStandings();
@@ -1086,23 +1116,18 @@ function renderStandings() {
     </section>
     <section class="block">
       <h2>Median Standings</h2>
-      <p class="sub">Each week, scoring above the 12-team median counts as a win; below counts as a loss</p>
-      <table class="narrow-table">
-        <thead><tr><th></th><th>Team</th><th class="num">Median Record</th><th class="num">Points For</th><th></th></tr></thead>
-        <tbody>
-          ${med.map((t, i) => rowHtml(t, i, `<td></td>`)).join('')}
-        </tbody>
-      </table>
+      <p class="sub">Each week, scoring above the 12-team median counts as a win; below counts as a loss. PF is points for. Click a column header to sort.</p>
+      <div id="simple-median-wrap"></div>
+    </section>
+    <section class="block">
+      <h2>Season + Median Standings</h2>
+      <p class="sub">Season record and median record combined (S+M): each week is worth up to two wins, one for the head-to-head result and one for scoring above the median. PF is points for. Click a column header to sort.</p>
+      <div id="simple-sm-wrap"></div>
     </section>
     <section class="block">
       <h2>What-If Standings</h2>
-      <p class="sub">Record if every team started their optimal lineup each week</p>
-      <table class="narrow-table">
-        <thead><tr><th></th><th>Team</th><th class="num">What-If Record</th><th class="num">Optimal Points</th><th></th></tr></thead>
-        <tbody>
-          ${whatIf.map((t, i) => rowHtml(t, i, `<td></td>`)).join('') || '<tr><td colspan="4" class="placeholder">No box score data yet.</td></tr>'}
-        </tbody>
-      </table>
+      <p class="sub">Record if every team started their optimal lineup each week. PF is optimal lineup points. Click a column header to sort.</p>
+      <div id="simple-whatif-wrap"></div>
     </section>
     <section class="block">
       <h2>Money Tracker</h2>
@@ -1117,6 +1142,13 @@ function renderStandings() {
     </section>
   `;
   document.getElementById('view-standings').innerHTML = html;
+  const medById = {}; med.forEach(t => { medById[t.id] = t; });
+  simpleStandingsData = {
+    median: { label: 'Median', rows: med },
+    sm: { label: 'S+M', rows: standard.map(t => { const m = medById[t.id] || { wins: 0, losses: 0, ties: 0 }; return { id: t.id, name: t.name, wins: t.wins + m.wins, losses: t.losses + m.losses, ties: (t.ties || 0) + (m.ties || 0), pf: t.pf }; }) },
+    whatif: { label: 'What-If', rows: whatIf }
+  };
+  Object.keys(simpleStandingsData).forEach(renderSimpleStandings);
   renderSeasonStandingsTable();
   renderStandingsComparisonTable();
 
