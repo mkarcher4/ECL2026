@@ -359,6 +359,10 @@
   header.top { gap: 6px 8px; }
   .file-btn.hdr-btn { background: transparent; color: var(--text); border: 1px solid var(--border); padding: 6px 12px; font-size: 12.5px; }
   .file-btn.hdr-btn.on { background: var(--gold); color: #1a1300; border-color: var(--gold); }
+  .seed-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--surface-raised); border: 1px solid var(--border); color: var(--gold); font-size: 11px; font-weight: 800; margin-right: 4px; }
+  .bye-line { font-size: 12.5px; color: var(--text-muted); margin: 0 0 8px; }
+  tr.cutline td { border-bottom: 2px solid var(--gold) !important; }
+  .bracket-game .side .name { font-size: 13px; }
   td.num, th.num { white-space: nowrap; }
   #rotoScoringTableWrap .table-scroll table { width: 100%; }
   table.no-heat td, table.no-heat th { white-space: normal; }
@@ -1188,7 +1192,7 @@ function renderMatchupsTab() {
   const sel = document.getElementById('weekSelect');
   weeks.forEach(w => {
     const opt = document.createElement('option');
-    opt.value = w; opt.textContent = 'Week ' + w;
+    opt.value = w; opt.textContent = 'Week ' + w + (w > ((LEAGUE.scheduleSettings && LEAGUE.scheduleSettings.matchupPeriodCount) || 99) ? ' (Playoffs)' : '');
     sel.appendChild(opt);
   });
   sel.value = LEAGUE.currentWeek && weeks.includes(LEAGUE.currentWeek) ? LEAGUE.currentWeek : weeks[weeks.length - 1];
@@ -1236,6 +1240,9 @@ function renderMatchupGrid(week) {
   const grid = document.getElementById('matchupGrid');
   grid.innerHTML = list.map(m => {
     const home = TEAMS[m.homeId], away = TEAMS[m.awayId];
+    if (m.awayId === null || m.awayId === undefined) {
+      return `<div class="matchup-card" style="cursor:default"><div class="side home"><div class="name">${teamName(home)}</div><div class="score faint">BYE</div></div><div class="vs">WK ${week}</div><div class="side away"></div></div>`;
+    }
     const box = findBoxscoreMatchup(week, m.homeId, m.awayId);
     const liveHome = box ? computeLiveMatchupScore(box.home, week) : null;
     const liveAway = box && box.away ? computeLiveMatchupScore(box.away, week) : null;
@@ -2602,92 +2609,272 @@ function renderWaiversTab() {
 }
 
 // ---------- Playoff Bracket tab ----------
-// Reads directly from LEAGUE.schedule (every week, unfiltered) rather than
-// the regular-season-only WEEKLY -- playoff games are exactly what this tab
-// needs to show. Splits into the winners bracket (playoffTierType
-// "WINNERS_BRACKET") and a consolation bracket (any tier type starting with
-// "LOSERS"), then groups each into rounds by matchupPeriodId.
-function computePlayoffBrackets() {
-  const schedule = (LEAGUE && LEAGUE.schedule) || [];
-  const playoffMatchups = schedule.filter(m => m.playoffTierType && m.playoffTierType !== 'NONE');
+// ESPN's schedule entries carry no playoff marker, so everything is derived from league settings
+// (regular-season length, playoff team count) plus seeds. Before ESPN posts the official playoff
+// matchups (Tuesday after the last regular-season week), the bracket is projected from the standings.
 
-  const winners = playoffMatchups.filter(m => m.playoffTierType === 'WINNERS_BRACKET');
-  const consolation = playoffMatchups.filter(m => (m.playoffTierType || '').startsWith('LOSERS'));
-
-  function groupByRound(matchups) {
-    const byWeek = {};
-    matchups.forEach(m => {
-      byWeek[m.matchupPeriodId] = byWeek[m.matchupPeriodId] || [];
-      byWeek[m.matchupPeriodId].push(m);
-    });
-    return Object.keys(byWeek).map(Number).sort((a, b) => a - b).map(week => ({ week, matchups: byWeek[week] }));
-  }
-
-  return { winners: groupByRound(winners), consolation: groupByRound(consolation) };
+function playoffSettings() {
+  const ss = (LEAGUE && LEAGUE.scheduleSettings) || {};
+  const reg = ss.matchupPeriodCount || 14;
+  const n = Math.min(ss.playoffTeamCount || 6, Object.keys(TEAMS).length);
+  return { reg, n };
 }
 
-function renderBracketRound(roundData, index, totalRounds, isFinalLabel) {
-  const label = index === totalRounds - 1 ? isFinalLabel : `Round ${index + 1}`;
-  const cards = roundData.matchups.map(m => {
-    const home = TEAMS[m.home.teamId];
-    const away = m.away ? TEAMS[m.away.teamId] : null;
-    const homeScore = m.home.totalPoints || 0;
-    const awayScore = m.away ? (m.away.totalPoints || 0) : null;
-    const homeWin = m.winner === 'HOME' || (m.winner !== 'AWAY' && awayScore !== null && homeScore > awayScore);
-    const awayWin = m.winner === 'AWAY' || (m.winner !== 'HOME' && awayScore !== null && awayScore > homeScore);
-    return `
-      <div class="matchup-card" style="cursor:default;">
-        <div class="side home ${homeWin ? 'winner' : ''}">
-          <div class="name">${teamName(home)}</div>
-          <div class="score">${homeScore.toFixed(1)}</div>
-        </div>
-        <div class="vs">WK ${roundData.week}</div>
-        <div class="side away ${awayWin ? 'winner' : ''}">
-          <div class="name">${away ? teamName(away) : 'BYE'}</div>
-          <div class="score">${awayScore !== null ? awayScore.toFixed(1) : '—'}</div>
-        </div>
-      </div>`;
-  }).join('');
+// Seed order. Tiebreakers (verified against ESPN's own seeds for 2020-2026):
+// 1) head-to-head record among the tied teams, used when every tied team played the same number
+//    of games against the group (two tied teams always qualify); 2) total points for.
+// When neither separates the whole group, the top team by points for is placed first and the
+// remaining tied teams are re-checked.
+function projectedSeedOrder() {
+  const std = computeStandardStandings();
+  const games = completedGames();
+  const pct = t => { const g = t.wins + t.losses + t.ties; return g ? (t.wins + t.ties / 2) / g : 0; };
+  const groups = {};
+  std.forEach(t => { const k = pct(t).toFixed(6); (groups[k] = groups[k] || []).push(t); });
+  const resolve = grp => { // returns [{...team, tie}]
+    if (grp.length === 1) return [{ ...grp[0], tie: null }];
+    const ids = new Set(grp.map(t => String(t.id)));
+    const h = {};
+    grp.forEach(t => { h[t.id] = { w: 0, g: 0 }; });
+    games.forEach(g => {
+      if (!ids.has(g.a) || !ids.has(g.b)) return;
+      h[g.a].g++; h[g.b].g++;
+      if (g.as > g.bs) h[g.a].w++; else if (g.bs > g.as) h[g.b].w++; else { h[g.a].w += .5; h[g.b].w += .5; }
+    });
+    const counts = grp.map(t => h[t.id].g);
+    const even = counts[0] > 0 && counts.every(c => c === counts[0]);
+    const hp = t => h[t.id].w / (h[t.id].g || 1);
+    const keys = [...new Set(grp.map(t => hp(t).toFixed(4)))];
+    if (even && keys.length > 1) {
+      const out = [];
+      keys.sort((a, b) => b - a).forEach(k => {
+        const sub = grp.filter(t => hp(t).toFixed(4) === k);
+        const r = sub.length < grp.length ? resolve(sub) : [...sub].sort((a, b) => b.pf - a.pf).map(t => ({ ...t, tie: 'PF' }));
+        r.forEach(t => out.push(t.tie ? t : { ...t, tie: 'H2H' }));
+      });
+      return out.map(t => ({ ...t, tie: t.tie || 'H2H' }));
+    }
+    const first = [...grp].sort((a, b) => b.pf - a.pf)[0];
+    return [{ ...first, tie: 'PF' }].concat(resolve(grp.filter(t => t !== first)));
+  };
+  const order = [];
+  Object.keys(groups).sort((a, b) => b - a).forEach(k => resolve(groups[k]).forEach(t => order.push(t)));
+  return order;
+}
 
-  return `
-    <div class="bracket-round">
-      <h3 class="bracket-round-label">${label}</h3>
-      <div class="matchup-grid">${cards}</div>
-    </div>`;
+// { seeds: [{seed, id, name, wins, losses, ties, pf, tie}], official: bool }
+function computePlayoffSeeds() {
+  const { reg } = playoffSettings();
+  const official = (LEAGUE.schedule || []).some(m => m.matchupPeriodId > reg && m.away);
+  const order = projectedSeedOrder();
+  const byId = {}; order.forEach(t => { byId[t.id] = t; });
+  let seeds;
+  if (official) {
+    seeds = Object.values(TEAMS).filter(t => t.playoffSeed > 0).sort((a, b) => a.playoffSeed - b.playoffSeed)
+      .map(t => ({ seed: t.playoffSeed, id: t.id, name: teamName(t), wins: (byId[t.id] || {}).wins, losses: (byId[t.id] || {}).losses, ties: (byId[t.id] || {}).ties, pf: (byId[t.id] || {}).pf, tie: (byId[t.id] || {}).tie }));
+  } else {
+    seeds = order.map((t, i) => ({ seed: i + 1, id: t.id, name: t.name, wins: t.wins, losses: t.losses, ties: t.ties, pf: t.pf, tie: t.tie }));
+  }
+  return { seeds, official };
+}
+
+function gameInfo(week, aId, bId) {
+  const list = MATCHUPS_BY_WEEK[week] || [];
+  const m = list.find(x => (x.homeId === aId && x.awayId === bId) || (x.homeId === bId && x.awayId === aId));
+  if (!m) return null;
+  const box = findBoxscoreMatchup(week, m.homeId, m.awayId);
+  const lh = box ? computeLiveMatchupScore(box.home, week) : null;
+  const la = box && box.away ? computeLiveMatchupScore(box.away, week) : null;
+  const hs = lh !== null ? lh : m.homeScore, as = la !== null ? la : m.awayScore;
+  const decided = m.winner === 'HOME' || m.winner === 'AWAY';
+  const sc = {}; sc[m.homeId] = hs; sc[m.awayId] = as;
+  return { home: m.homeId, away: m.awayId, scores: sc, winner: decided ? (m.winner === 'HOME' ? m.homeId : m.awayId) : null, started: (hs || 0) + (as || 0) > 0 };
+}
+
+function pairRound(entrants) { // entrants sorted by seed; highest vs lowest
+  const arr = [...entrants].sort((a, b) => a.seed - b.seed), out = [];
+  while (arr.length > 1) out.push([arr.shift(), arr.pop()]);
+  return out;
+}
+
+function buildBracketModel() {
+  const { reg, n } = playoffSettings();
+  const { seeds, official } = computePlayoffSeeds();
+  const field = seeds.filter(t => t.seed <= n);
+  let P = 1; while (P * 2 <= n) P *= 2;
+  const r1Teams = 2 * (n - P), byes = n - r1Teams;
+  if (byes === 2 && r1Teams === 4) return buildFixed6(field, seeds, official, reg, n, byes);
+  const rounds = [];
+  let week = reg + 1;
+  let alive = field.filter(t => t.seed <= byes); // bye teams advance directly
+  let entrants = field.filter(t => t.seed > byes);
+  const placed = new Set();
+  const labels = r => { const total = (r1Teams ? 1 : 0) + Math.log2(P); const left = total - r; return left === 0 ? 'Championship' : left === 1 ? 'Semifinals' : left === 2 ? 'Quarterfinals' : 'Round ' + (r + 1); };
+  let r = 0, known = true;
+  const losersByRound = [];
+  const doRound = (teams) => {
+    const games = [];
+    const pairs = known ? pairRound(teams) : null;
+    const lost = [], won = [];
+    if (pairs) {
+      pairs.forEach(([a, b]) => {
+        const gi = gameInfo(week, a.id, b.id);
+        const g = { week, a, b, info: gi };
+        games.push(g);
+        if (gi && gi.winner !== null) { const w = gi.winner === a.id ? a : b; won.push(w); lost.push(w === a ? b : a); } else known = false;
+      });
+    }
+    return { games, won, lost };
+  };
+  if (r1Teams) {
+    const res = doRound(entrants);
+    rounds.push({ label: 'Round 1', week, games: res.games, byes: field.filter(t => t.seed <= byes) });
+    losersByRound.push(res.lost); alive = alive.concat(res.won); week++; r++;
+  } else { alive = field; }
+  let stage = P;
+  while (stage >= 2) {
+    const label = stage === 2 ? 'Championship' : stage === 4 ? 'Semifinals' : 'Quarterfinals';
+    let games = [], won = [], lost = [];
+    if (known && alive.length === stage) {
+      const res = doRound(alive); games = res.games; won = res.won; lost = res.lost;
+    } else {
+      // Participants not known yet: describe the pairing by seed rule
+      games = null;
+    }
+    rounds.push({ label, week, games, tbd: games === null, stage, pre: [...alive] });
+    losersByRound.push(lost);
+    alive = won; stage /= 2; week++;
+    if (games === null) known = false;
+  }
+  // Extra playoff-team games that ESPN schedules (3rd / 5th place etc.) -- actual data only
+  const fieldIds = new Set(field.map(t => t.id));
+  rounds.forEach(rd => {
+    rd.extras = [];
+    (MATCHUPS_BY_WEEK[rd.week] || []).forEach(m => {
+      if (m.awayId === null || !fieldIds.has(m.homeId) || !fieldIds.has(m.awayId)) return;
+      const inMain = (rd.games || []).some(g => g.info && ((g.info.home === m.homeId && g.info.away === m.awayId) || (g.info.home === m.awayId && g.info.away === m.homeId)));
+      if (inMain) return;
+      rd.extras.push({ week: rd.week, homeId: m.homeId, awayId: m.awayId, info: gameInfo(rd.week, m.homeId, m.awayId) });
+    });
+  });
+  return { rounds, seeds, field, official, reg, n, byes };
+}
+
+
+// ESPN's 6-team bracket is fixed (no reseeding): seed 1 plays the winner of 4 v 5, seed 2 plays the
+// winner of 3 v 6, then the two semifinal winners meet.
+function buildFixed6(field, seeds, official, reg, n, byes) {
+  const S = k => field.find(t => t.seed === k);
+  const mk = (week, a, b, aDesc, bDesc) => ({ week, a, b, aDesc, bDesc, info: (a && b) ? gameInfo(week, a.id, b.id) : null });
+  const win = g => (g.info && g.info.winner !== null) ? (g.info.winner === g.a.id ? g.a : g.b) : null;
+  const w1 = reg + 1;
+  const g36 = mk(w1, S(3), S(6)), g45 = mk(w1, S(4), S(5));
+  const sA = mk(w1 + 1, S(1), win(g45), '', 'Winner of 4 v 5');
+  const sB = mk(w1 + 1, S(2), win(g36), '', 'Winner of 3 v 6');
+  const fin = mk(w1 + 2, (sA.info && win(sA)) || null, (sB.info && win(sB)) || null, 'Winner of semifinal 1', 'Winner of semifinal 2');
+  const rounds = [
+    { label: 'Round 1', week: w1, games: [g36, g45], byes: [S(1), S(2)] },
+    { label: 'Semifinals', week: w1 + 1, games: [sA, sB] },
+    { label: 'Championship', week: w1 + 2, games: [fin] }
+  ];
+  const fieldIds = new Set(field.map(t => t.id));
+  rounds.forEach(rd => {
+    rd.extras = [];
+    (MATCHUPS_BY_WEEK[rd.week] || []).forEach(m => {
+      if (m.awayId === null || !fieldIds.has(m.homeId) || !fieldIds.has(m.awayId)) return;
+      const inMain = rd.games.some(g => g.info && ((g.info.home === m.homeId && g.info.away === m.awayId) || (g.info.home === m.awayId && g.info.away === m.homeId)));
+      if (inMain) return;
+      rd.extras.push({ week: rd.week, homeId: m.homeId, awayId: m.awayId, info: gameInfo(rd.week, m.homeId, m.awayId) });
+    });
+  });
+  return { rounds, seeds, field, official, reg, n, byes };
+}
+
+function seedBadge(t) { return `<span class="seed-badge">${t.seed}</span>`; }
+
+function renderBracketGame(g) {
+  const side = (t, desc, align) => {
+    if (!t) return `<div class="side ${align}"><div class="name faint">TBD</div><div class="faint" style="font-size:11px">${desc || ''}</div><div class="score">—</div></div>`;
+    const gi = g.info;
+    const sc = gi && gi.scores ? gi.scores[t.id] : null;
+    const win = gi && gi.winner === t.id, lose = gi && gi.winner !== null && gi.winner !== t.id;
+    return `<div class="side ${align} ${win ? 'winner' : ''} ${lose ? 'loser' : ''}"><div class="name">${seedBadge(t)} ${t.name}</div><div class="score">${gi && gi.started ? Number(sc).toFixed(1) : '—'}</div></div>`;
+  };
+  const gi = g.info;
+  const act = gi ? `onclick="openBoxScore(${g.week}, ${gi.home}, ${gi.away})"` : '';
+  return `<div class="matchup-card bracket-game" ${act} style="${gi ? '' : 'cursor:default'}">${side(g.a, g.aDesc, 'home')}<div class="vs">${gi ? (gi.winner !== null ? 'FINAL' : gi.started ? 'LIVE' : 'WK ' + g.week) : 'WK ' + g.week}</div>${side(g.b, g.bDesc, 'away')}</div>`;
 }
 
 function renderPlayoffBracketTab() {
   const container = document.getElementById('view-playoffs');
-  const { winners, consolation } = computePlayoffBrackets();
+  const { reg, n } = playoffSettings();
+  if (!LEAGUE || Object.keys(TEAMS).length < 4) { container.innerHTML = '<p class="placeholder">No league data yet.</p>'; return; }
+  const model = buildBracketModel();
+  const { seeds, official } = model;
+  const nameOf = id => teamName(TEAMS[id]);
 
-  if (winners.length === 0 && consolation.length === 0) {
-    container.innerHTML = `
-      <section class="block">
-        <h2>Playoff Bracket</h2>
-        <p class="placeholder">No playoff matchups yet. This fills in automatically once the playoff weeks are underway.</p>
-      </section>
-    `;
-    return;
-  }
+  const seedTable = `
+    <div class="table-scroll"><table class="no-heat">
+      <thead><tr><th class="num">Seed</th><th>Team</th><th class="num">Record</th><th class="num">PF</th><th>Note</th></tr></thead>
+      <tbody>${seeds.map(t => `<tr class="${t.seed === n ? 'cutline' : ''}">
+        <td class="num">${t.seed}</td><td class="team">${t.name}</td>
+        <td class="num">${t.wins === undefined ? '—' : t.wins + '-' + t.losses + (t.ties ? '-' + t.ties : '')}</td>
+        <td class="num">${t.pf === undefined ? '—' : t.pf.toFixed(1)}</td>
+        <td class="faint" style="font-size:11.5px">${t.seed <= model.byes ? 'Bye' : ''}${t.tie ? (t.seed <= model.byes ? ' · ' : '') + 'Tie: ' + t.tie : ''}</td></tr>`).join('')}</tbody>
+    </table></div>`;
+
+  const roundHtml = model.rounds.map(rd => {
+    let body;
+    if (rd.tbd || rd.games === null) {
+      const lines = (rd.pre || []).filter(t => t.seed <= model.byes).map(t => `<div class="matchup-card" style="cursor:default"><div class="side home"><div class="name">${seedBadge(t)} ${t.name}</div></div><div class="vs">WK ${rd.week}</div><div class="side away"><div class="name faint">${rd.label === 'Championship' ? 'TBD' : 'TBD · lowest remaining seed'}</div></div></div>`).join('');
+      body = rd.label === 'Championship' || !lines ? `<p class="placeholder" style="padding:10px 0">Winners of the semifinals (set after the previous round).</p>` : `<div class="matchup-grid">${lines}</div>`;
+    } else {
+      body = `<div class="matchup-grid">${rd.games.map(renderBracketGame).join('')}</div>`;
+    }
+    const byes = rd.byes && rd.byes.length ? `<div class="bye-line">Bye: ${rd.byes.map(t => seedBadge(t) + ' ' + t.name).join(' &nbsp; ')}</div>` : '';
+    const extras = (rd.extras || []).length ? `<div class="compact-label" style="margin:12px 0 6px; color:var(--text-muted);">Placement games (3rd / 5th place)</div><div class="matchup-grid">${rd.extras.map(x => {
+      const a = seeds.find(t => t.id === x.homeId), b = seeds.find(t => t.id === x.awayId);
+      return renderBracketGame({ week: x.week, a, b, info: x.info });
+    }).join('')}</div>` : '';
+    return `<div class="bracket-round"><h3 class="bracket-round-label">${rd.label} <span class="faint" style="text-transform:none; letter-spacing:0;">· Week ${rd.week}</span></h3>${byes}${body}${extras}</div>`;
+  }).join('');
+
+  // Consolation: scheduled games between teams outside the playoff field
+  const fieldIds = new Set(seeds.filter(t => t.seed <= n).map(t => t.id));
+  const consoByWeek = {};
+  (LEAGUE.schedule || []).forEach(m => {
+    if (m.matchupPeriodId <= reg || !m.away) return;
+    const a = m.home.teamId, b = m.away.teamId;
+    if (fieldIds.has(a) && fieldIds.has(b)) return;
+    (consoByWeek[m.matchupPeriodId] = consoByWeek[m.matchupPeriodId] || []).push({ a, b });
+  });
+  const seedOf = id => (seeds.find(t => t.id === id) || { seed: '' });
+  const consoWeeks = Object.keys(consoByWeek).map(Number).sort((x, y) => x - y);
+  const consoHtml = consoWeeks.length ? consoWeeks.map(wk => `<div class="bracket-round"><h3 class="bracket-round-label">Week ${wk}</h3><div class="matchup-grid">${consoByWeek[wk].map(g => {
+    const a = { ...seedOf(g.a), id: g.a, name: nameOf(g.a) }, b = { ...seedOf(g.b), id: g.b, name: nameOf(g.b) };
+    return renderBracketGame({ week: wk, a, b, info: gameInfo(wk, g.a, g.b) });
+  }).join('')}</div></div>`).join('') : '<p class="placeholder">Consolation matchups appear once ESPN posts the playoff schedule.</p>';
+
+  const status = official
+    ? 'Seeds are official (set by ESPN after the regular season).'
+    : `Projected from the current standings. ESPN posts the official seeds and playoff matchups after week ${reg} is final (the Tuesday after).`;
 
   container.innerHTML = `
-    <section class="block">
-      <h2>Playoff Bracket</h2>
-      <p class="sub">The championship bracket</p>
-      ${winners.length
-        ? winners.map((r, i) => renderBracketRound(r, i, winners.length, 'Championship')).join('')
-        : '<p class="placeholder">No winners bracket data yet.</p>'}
+    <section class="block" data-key="po-seeds" data-about="${n} teams make the playoffs. Seeds 1-${model.byes} get a first-round bye. Seeding is by record. Tiebreakers: 1) head-to-head record among the tied teams (used when every tied team played the same number of games against the group), 2) total points for. In each round the highest remaining seed plays the lowest remaining seed.">
+      <h2>${official ? 'Playoff Seeds' : 'Projected Playoff Seeds'}</h2>
+      <p class="sub" style="margin-bottom:8px">${status}</p>
+      ${seedTable}
     </section>
-    <section class="block">
+    <section class="block" data-key="po-bracket" data-about="${official ? 'Official bracket.' : 'Projected bracket.'} Later rounds fill in as results come in. Tap a game for its box score.">
+      <h2>${official ? 'Playoff Bracket' : 'Projected Playoff Bracket'}</h2>
+      ${roundHtml}
+    </section>
+    <section class="block" data-key="po-conso" data-about="Games between teams that missed the playoffs, as scheduled by ESPN.">
       <h2>Consolation Bracket</h2>
-      <p class="sub">For teams that missed the championship bracket</p>
-      ${consolation.length
-        ? consolation.map((r, i) => renderBracketRound(r, i, consolation.length, 'Consolation Final')).join('')
-        : '<p class="placeholder">No consolation bracket data yet.</p>'}
+      ${consoHtml}
     </section>
   `;
 }
-
 
 function renderWeeklyScoringTable() {
   const { weeks, rows } = computeWeeklyScoringTable();
