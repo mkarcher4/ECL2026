@@ -413,6 +413,7 @@
   <header class="top">
     <h1 id="leagueTitle">League Tracker</h1>
     <div class="meta" id="leagueMeta"></div>
+    <select id="seasonToggle" aria-label="Season" style="display:none"></select>
     <button class="file-btn" id="headerSyncBtn" style="display:none; padding:6px 14px; font-size:12.5px;" onclick="autoLoad()">Refresh</button>
     <div class="hdr-links" id="hdrLinks" style="display:none;">
       <button class="file-btn hdr-btn" type="button" data-view="playoffs">Playoffs</button>
@@ -526,6 +527,10 @@ function loadLeague(data) {
     document.getElementById('app').style.display = 'flex';
     document.getElementById('headerSyncBtn').style.display = 'inline-block';
     document.getElementById('hdrLinks').style.display = 'flex';
+    const ss = document.getElementById('seasonToggle');
+    ss.innerHTML = AVAILABLE_SEASONS.map(y => `<option value="${y}">${y}</option>`).join('');
+    ss.style.display = AVAILABLE_SEASONS.length > 1 ? '' : 'none';
+    ss.onchange = () => activateSeason(Number(ss.value));
 
     activateSeason(AVAILABLE_SEASONS[0]);
   } catch (err) {
@@ -543,6 +548,7 @@ function activateSeason(season) {
   CURRENT_SEASON = season;
   LEAGUE = ALL_SEASONS[String(season)];
   if (!LEAGUE) return;
+  const _ss = document.getElementById('seasonToggle'); if (_ss) _ss.value = String(season);
 
   TEAMS = {};
   (LEAGUE.teams || []).forEach(t => { TEAMS[t.id] = t; });
@@ -1106,18 +1112,7 @@ function renderStandings() {
       ${extraCol}
     </tr>`;
 
-  const seasonToggleHtml = AVAILABLE_SEASONS.length > 0 ? `
-    <div id="seasonBar">
-      <label style="display:flex; align-items:center; gap:10px; font-size:13px; color:var(--text-muted);">
-        Season
-        <select id="seasonToggle" data-chips="Season" style="background:var(--surface); border:1px solid var(--border); color:var(--text); padding:6px 10px; border-radius:6px; font-size:14px;">
-          ${AVAILABLE_SEASONS.map(s => `<option value="${s}" ${String(s) === String(CURRENT_SEASON) ? 'selected' : ''}>${s}</option>`).join('')}
-        </select>
-      </label>
-    </div>` : '';
-
   const html = `
-    ${seasonToggleHtml}
     <section class="block">
       <h2>Season Standings</h2>
       <p class="sub">Actual head-to-head record. Click a column header to sort.</p>
@@ -1181,13 +1176,6 @@ function renderStandings() {
   Object.keys(simpleStandingsData).forEach(renderSimpleStandings);
   renderSeasonStandingsTable();
   renderStandingsComparisonTable();
-
-  const seasonSel = document.getElementById('seasonToggle');
-  if (seasonSel) {
-    seasonSel.addEventListener('change', () => {
-      activateSeason(Number(seasonSel.value));
-    });
-  }
 
   const cb = document.getElementById('champToggle');
   if (cb) {
