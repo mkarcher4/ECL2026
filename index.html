@@ -2370,6 +2370,9 @@ const WAIVER_FAILURE_REASONS = {
   FAILED_ROSTER_INVALID: 'Roster would be invalid with this move.',
   FAILED_BUDGET: 'Bid exceeded available FAAB budget.',
   FAILED_ONTEAM: 'Player is already on this team.',
+  FAILED_ROSTERLIMIT: 'Roster limit exceeded.',
+  FAILED_AUCTIONBUDGETEXCEEDED: 'Bid exceeded available FAAB budget.',
+  FAILED_PLAYERALREADYDROPPED: 'Player to drop was already dropped.',
   CANCELLED: 'Claim was cancelled.',
   CANCELED: 'Claim was cancelled.'
 };
@@ -2412,7 +2415,7 @@ function renderFreeAgentOffersReport() {
         ? `Added. ${teamName(TEAMS[t.teamId])} dropped <strong>${dropInfo.name}</strong>${dropInfo.pos ? ', ' + dropInfo.pos : ''} to Waivers.`
         : 'Added.';
     } else {
-      results = `Unsuccessful. Reason: ${waiverFailureReason(t.status)}`;
+      results = t.status === 'PENDING' ? 'Pending. Not processed yet.' : `Unsuccessful. Reason: ${waiverFailureReason(t.status)}`;
     }
     return {
       team: teamName(TEAMS[t.teamId]),
