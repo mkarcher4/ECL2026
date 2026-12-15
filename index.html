@@ -1983,8 +1983,9 @@ function renderPlayoffHistory() {
   const rec = {};
   const add = (f, a, g, pf, pa, opp, oppName) => {
     rec[f] = rec[f] || {}; const r = rec[f][a] = rec[f][a] || { w: 0, l: 0, t: 0, pf: 0, pa: 0, games: [] };
-    if (pf > pa) r.w++; else if (pf < pa) r.l++; else r.t++;
-    r.pf += pf; r.pa += pa; r.games.push({ year: g.year, week: g.week, pf, pa, opp: a, oppName, final: !!g.final });
+    const tie = !!(g.co && g.final); // co-championship final: shared title, counts as a tie
+    if (tie || pf === pa) r.t++; else if (pf > pa) r.w++; else r.l++;
+    r.pf += pf; r.pa += pa; r.games.push({ year: g.year, week: g.week, pf, pa, opp: a, oppName, final: !!g.final, tie });
   };
   allGames.filter(g => yearOk(g.year)).forEach(g => { add(g.a, g.b, g, g.as, g.bs, g.b, g.nameB); add(g.b, g.a, g, g.bs, g.as, g.a, g.nameA); });
 
@@ -2037,7 +2038,7 @@ function renderPlayoffHistory() {
     <div class="compact-label" style="margin-top:14px; color:var(--text-muted);">Games</div>
     <div class="table-scroll"><table class="no-heat">
       <thead><tr>${multiYear ? '<th class="num">Yr</th>' : ''}<th class="num">Wk</th><th>For</th><th class="num">Pts</th><th>Against</th><th class="num">Pts</th></tr></thead>
-      <tbody>${log.map(g => { const w = g.pf > g.pa, l = g.pf < g.pa; return `<tr>${multiYear ? `<td class="num">${g.year}</td>` : ''}<td class="num">${g.week}</td><td class="team">${nm0(g.f)}${g.final && champs[g.year] && champs[g.year].keys.includes(g.f) ? ' <span class="champ-star">' + (champs[g.year].co ? '\u2606' : '\u2605') + '</span>' : ''}</td><td class="num" style="color:${w ? 'var(--win)' : l ? 'var(--loss)' : 'var(--text)'}">${g.pf.toFixed(1)}</td><td>${nm0(g.opp, g.oppName)}${g.final && champs[g.year] && champs[g.year].keys.includes(g.opp) ? ' <span class="champ-star">' + (champs[g.year].co ? '\u2606' : '\u2605') + '</span>' : ''}</td><td class="num">${g.pa.toFixed(1)}</td></tr>`; }).join('')}</tbody>
+      <tbody>${log.map(g => { const w = !g.tie && g.pf > g.pa, l = !g.tie && g.pf < g.pa; return `<tr>${multiYear ? `<td class="num">${g.year}</td>` : ''}<td class="num">${g.week}</td><td class="team">${nm0(g.f)}${g.final && champs[g.year] && champs[g.year].keys.includes(g.f) ? ' <span class="champ-star">' + (champs[g.year].co ? '\u2606' : '\u2605') + '</span>' : ''}</td><td class="num" style="color:${w ? 'var(--win)' : l ? 'var(--loss)' : 'var(--text)'}">${g.pf.toFixed(1)}</td><td>${nm0(g.opp, g.oppName)}${g.final && champs[g.year] && champs[g.year].keys.includes(g.opp) ? ' <span class="champ-star">' + (champs[g.year].co ? '\u2606' : '\u2605') + '</span>' : ''}</td><td class="num">${g.pa.toFixed(1)}</td></tr>`; }).join('')}</tbody>
     </table></div>` : '';
 
   wrap.innerHTML = chips + table + logHtml;
