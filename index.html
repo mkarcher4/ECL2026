@@ -1943,7 +1943,7 @@ function renderMatchupHistory() {
   // Game list: one line per game (a game between two selected teams would otherwise appear from both sides)
   const log = [], seenG = new Set();
   const filtered = (mhFor.size > 0 || !againstAll);
-  (rows.length ? rows : summary).forEach(x => x.r.games.forEach(g => {
+  ((showSplit || !againstAll) ? rows : summary).forEach(x => x.r.games.forEach(g => {
     const key = g.year + '-' + g.week + '-' + [x.f, g.opp].sort().join('|');
     if (seenG.has(key)) return; seenG.add(key); log.push({ f: x.f, ...g });
   }));
@@ -2054,7 +2054,7 @@ function renderPlayoffHistory() {
   // Game list: one line per game (a game between two selected teams would otherwise appear from both sides)
   const log = [], seenG = new Set();
   const filtered = (mpFor.size > 0 || !againstAll);
-  (rows.length ? rows : summary).forEach(x => x.r.games.forEach(g => {
+  ((showSplit || !againstAll) ? rows : summary).forEach(x => x.r.games.forEach(g => {
     const key = g.year + '-' + g.week + '-' + [x.f, g.opp].sort().join('|');
     if (seenG.has(key)) return; seenG.add(key); log.push({ f: x.f, ...g });
   }));
