@@ -1723,8 +1723,8 @@ function renderTeamComparisonTab() {
       <h2>Matchup History - Playoffs</h2>
       <p class="sub">
         Head-to-head results for playoff games where both teams were still alive for the championship (3rd/4th place, 5th/6th place
-        and consolation games are left out). A gold star marks a championship; with Years on All it is the owner's total titles, and with
-        specific years it counts titles in those years. Years defaults to every season; pick one or more to narrow it. Teams are
+        and consolation games are left out). A gold \u2605 marks a championship and a hollow \u2606 a co-championship (2022: both finalists split the pot). With Years on All
+        it is the owner's total titles; with specific years it counts titles in those years. Years defaults to every season; pick one or more to narrow it. Teams are
         matched across seasons by owner. Pick one or more teams under For and Against to see the For team's record against
         those opponents. Leave a group on All to include every team. With Against on All you get each For team's overall
         playoff record; pick specific opponents to see each pairing. Small selections also list the individual games.
@@ -1793,6 +1793,8 @@ function mhMemberNames() {
 function mhLastName(key, fallback) { const m = mhMemberNames()[key]; return m && (m.last || m.first) ? (m.last || m.first) : (fallback || 'Former owner'); }
 
 // Every finished regular-season game, all seasons: {year, week, a, b (owner keys), as, bs, nameA, nameB}
+// Seasons where the two finalists split the pot (co-champions) -- shown with a hollow star
+const CO_CHAMP_YEARS = [2022];
 function allSeasonGames(playoff) {
   const out = [];
   Object.keys(ALL_SEASONS).forEach(y => {
@@ -1829,16 +1831,16 @@ function allSeasonGames(playoff) {
     });
     // Champion = last survivor, once only one playoff team remains unbeaten
     const alive = (L.teams || []).filter(t => seeded(t.id) && !lost.has(t.id));
-    if (alive.length === 1 && kept.length) { const lastWk = Math.max(...kept.map(g => g.week)); kept.filter(g => g.week === lastWk && g.win === mhOwnerKey(alive[0])).forEach(g => { g.final = true; }); }
+    if (alive.length === 1 && kept.length) { const lastWk = Math.max(...kept.map(g => g.week)); kept.filter(g => g.week === lastWk && (CO_CHAMP_YEARS.includes(Number(y)) || g.win === mhOwnerKey(alive[0]))).forEach(g => { g.final = true; g.co = CO_CHAMP_YEARS.includes(Number(y)); }); }
     out.push(...kept);
   });
   return out;
 }
 
-// { year: ownerKey } for every season whose bracket has finished
+// { year: {keys:[owner keys], co:boolean} } for every season whose bracket has finished
 function playoffChampions() {
   const ch = {};
-  allSeasonGames(true).forEach(g => { if (g.final) ch[g.year] = g.win; });
+  allSeasonGames(true).forEach(g => { if (g.final) { const c = ch[g.year] = ch[g.year] || { keys: [], co: !!g.co }; (g.co ? [g.a, g.b] : [g.win]).forEach(k => { if (!c.keys.includes(k)) c.keys.push(k); }); } });
   return ch;
 }
 
@@ -1951,8 +1953,14 @@ function renderPlayoffHistory() {
   [mpFor, mpAgainst].forEach(set => [...set].forEach(k => { if (!nameByKey[k]) set.delete(k); }));
   [...mpYears].forEach(y => { if (!years.includes(y)) mpYears.delete(y); });
   const champs = playoffChampions();
-  const titles = k => Object.keys(champs).filter(y => champs[y] === k && (mpYears.size === 0 || mpYears.has(Number(y)))).length;
-  const stars = k => { const t = titles(k); return t ? ' <span class="champ-star" title="' + t + ' championship' + (t > 1 ? 's' : '') + '">' + (t <= 4 ? '\u2605'.repeat(t) : '\u2605\u00d7' + t) + '</span>' : ''; };
+  const inYears = y => mpYears.size === 0 || mpYears.has(Number(y));
+  const titleYears = (k, co) => Object.keys(champs).filter(y => champs[y].keys.includes(k) && !!champs[y].co === co && inYears(y));
+  const starStr = (n, ch) => n ? (n <= 4 ? ch.repeat(n) : ch + '\u00d7' + n) : '';
+  const stars = k => {
+    const f = titleYears(k, false).length, c = titleYears(k, true).length; if (!f && !c) return '';
+    const tip = (f ? f + ' championship' + (f > 1 ? 's' : '') : '') + (f && c ? ' + ' : '') + (c ? c + ' co-championship' + (c > 1 ? 's' : '') : '');
+    return ' <span class="champ-star" title="' + tip + '">' + starStr(f, '\u2605') + starStr(c, '\u2606') + '</span>';
+  };
   const nm0 = (k, fallback) => nameByKey[k] || mhLastName(k, fallback);
   const nm = (k, fallback) => nm0(k, fallback) + stars(k);
 
@@ -2029,7 +2037,7 @@ function renderPlayoffHistory() {
     <div class="compact-label" style="margin-top:14px; color:var(--text-muted);">Games</div>
     <div class="table-scroll"><table class="no-heat">
       <thead><tr>${multiYear ? '<th class="num">Yr</th>' : ''}<th class="num">Wk</th><th>For</th><th class="num">Pts</th><th>Against</th><th class="num">Pts</th></tr></thead>
-      <tbody>${log.map(g => { const w = g.pf > g.pa, l = g.pf < g.pa; return `<tr>${multiYear ? `<td class="num">${g.year}</td>` : ''}<td class="num">${g.week}</td><td class="team">${nm0(g.f)}${champs[g.year] === g.f && g.final ? ' <span class="champ-star">\u2605</span>' : ''}</td><td class="num" style="color:${w ? 'var(--win)' : l ? 'var(--loss)' : 'var(--text)'}">${g.pf.toFixed(1)}</td><td>${nm0(g.opp, g.oppName)}${champs[g.year] === g.opp && g.final ? ' <span class="champ-star">\u2605</span>' : ''}</td><td class="num">${g.pa.toFixed(1)}</td></tr>`; }).join('')}</tbody>
+      <tbody>${log.map(g => { const w = g.pf > g.pa, l = g.pf < g.pa; return `<tr>${multiYear ? `<td class="num">${g.year}</td>` : ''}<td class="num">${g.week}</td><td class="team">${nm0(g.f)}${g.final && champs[g.year] && champs[g.year].keys.includes(g.f) ? ' <span class="champ-star">' + (champs[g.year].co ? '\u2606' : '\u2605') + '</span>' : ''}</td><td class="num" style="color:${w ? 'var(--win)' : l ? 'var(--loss)' : 'var(--text)'}">${g.pf.toFixed(1)}</td><td>${nm0(g.opp, g.oppName)}${g.final && champs[g.year] && champs[g.year].keys.includes(g.opp) ? ' <span class="champ-star">' + (champs[g.year].co ? '\u2606' : '\u2605') + '</span>' : ''}</td><td class="num">${g.pa.toFixed(1)}</td></tr>`; }).join('')}</tbody>
     </table></div>` : '';
 
   wrap.innerHTML = chips + table + logHtml;
