@@ -380,6 +380,7 @@
     #view-matchups .week-picker { margin-bottom: 10px; }
     #view-matchups .chip-row { margin-bottom: 0; }
   }
+  .champ-star { color: var(--gold); letter-spacing: 1px; font-size: .95em; }
   /* Dropdowns styled like chips */
   select:not(.chipped) { -webkit-appearance: none; appearance: none; background-color: var(--surface-raised); color: var(--text); border: 1px solid var(--border); border-radius: 999px; padding: 6px 30px 6px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; max-width: 100%;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238892a0' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 11px center; }
@@ -1721,8 +1722,9 @@ function renderTeamComparisonTab() {
     <section class="block">
       <h2>Matchup History - Playoffs</h2>
       <p class="sub">
-        Head-to-head results for completed playoff games, all seasons. Only games between playoff teams count (consolation
-        games among non-qualifiers are left out). Years defaults to every season; pick one or more to narrow it. Teams are
+        Head-to-head results for playoff games where both teams were still alive for the championship (3rd/4th place, 5th/6th place
+        and consolation games are left out). A gold star marks a championship; with Years on All it is the owner's total titles, and with
+        specific years it counts titles in those years. Years defaults to every season; pick one or more to narrow it. Teams are
         matched across seasons by owner. Pick one or more teams under For and Against to see the For team's record against
         those opponents. Leave a group on All to include every team. With Against on All you get each For team's overall
         playoff record; pick specific opponents to see each pairing. Small selections also list the individual games.
@@ -1797,21 +1799,47 @@ function allSeasonGames(playoff) {
     const L = ALL_SEASONS[y]; if (!L) return;
     const reg = (L.scheduleSettings && L.scheduleSettings.matchupPeriodCount) || 14;
     const T = {}; (L.teams || []).forEach(t => { T[t.id] = t; });
-    (L.schedule || []).forEach(m => {
-      if (!m.away || !m.home) return;
-      if (playoff) {
-        if (m.matchupPeriodId <= reg) return;
-        // Playoff-bracket games only: both teams made the playoffs (skips consolation games among non-qualifiers)
-        const n = (L.scheduleSettings && L.scheduleSettings.playoffTeamCount) || 6;
-        const sa = (T[m.home.teamId] || {}).playoffSeed, sb = (T[m.away.teamId] || {}).playoffSeed;
-        if (!(sa >= 1 && sa <= n && sb >= 1 && sb <= n)) return;
-      } else if (m.matchupPeriodId > reg) return;
-      if (m.winner !== 'HOME' && m.winner !== 'AWAY' && m.winner !== 'TIE') return;
-      const ta = T[m.home.teamId], tb = T[m.away.teamId]; if (!ta || !tb) return;
-      out.push({ year: Number(y), week: m.matchupPeriodId, a: mhOwnerKey(ta), b: mhOwnerKey(tb), as: m.home.totalPoints || 0, bs: m.away.totalPoints || 0, nameA: teamName(ta), nameB: teamName(tb) });
+    const n = (L.scheduleSettings && L.scheduleSettings.playoffTeamCount) || 6;
+    const seeded = id => { const sd = (T[id] || {}).playoffSeed; return sd >= 1 && sd <= n; };
+    const sched = (L.schedule || []).filter(m => m.away && m.home && (playoff ? m.matchupPeriodId > reg : m.matchupPeriodId <= reg))
+      .sort((p, q) => p.matchupPeriodId - q.matchupPeriodId);
+    const mk = m => {
+      const ta = T[m.home.teamId], tb = T[m.away.teamId]; if (!ta || !tb) return null;
+      return { year: Number(y), week: m.matchupPeriodId, a: mhOwnerKey(ta), b: mhOwnerKey(tb), as: m.home.totalPoints || 0, bs: m.away.totalPoints || 0, nameA: teamName(ta), nameB: teamName(tb) };
+    };
+    if (!playoff) {
+      sched.forEach(m => { if (m.winner !== 'HOME' && m.winner !== 'AWAY' && m.winner !== 'TIE') return; const g = mk(m); if (g) out.push(g); });
+      return;
+    }
+    // Championship-path games only: both teams are playoff teams that have not yet lost a playoff game
+    // (so 3rd/4th-place, 5th/6th-place and consolation games are skipped). Byes count as wins.
+    const lost = new Set(); const kept = [];
+    const weeks = [...new Set(sched.map(m => m.matchupPeriodId))];
+    weeks.forEach(w => {
+      const ms = sched.filter(m => m.matchupPeriodId === w && (m.winner === 'HOME' || m.winner === 'AWAY'));
+      const losers = [];
+      ms.forEach(m => {
+        const h = m.home.teamId, a = m.away.teamId;
+        if (!seeded(h) || !seeded(a)) return;
+        const loser = m.winner === 'HOME' ? a : h;
+        if (!lost.has(h) && !lost.has(a)) { const g = mk(m); if (g) { g.win = m.winner === 'HOME' ? g.a : g.b; kept.push(g); } }
+        losers.push(loser);
+      });
+      losers.forEach(id => lost.add(id));
     });
+    // Champion = last survivor, once only one playoff team remains unbeaten
+    const alive = (L.teams || []).filter(t => seeded(t.id) && !lost.has(t.id));
+    if (alive.length === 1 && kept.length) { const lastWk = Math.max(...kept.map(g => g.week)); kept.filter(g => g.week === lastWk && g.win === mhOwnerKey(alive[0])).forEach(g => { g.final = true; }); }
+    out.push(...kept);
   });
   return out;
+}
+
+// { year: ownerKey } for every season whose bracket has finished
+function playoffChampions() {
+  const ch = {};
+  allSeasonGames(true).forEach(g => { if (g.final) ch[g.year] = g.win; });
+  return ch;
 }
 
 function renderMatchupHistory() {
@@ -1922,7 +1950,11 @@ function renderPlayoffHistory() {
   const years = [...new Set(allGames.map(g => g.year))].sort((a, b) => b - a);
   [mpFor, mpAgainst].forEach(set => [...set].forEach(k => { if (!nameByKey[k]) set.delete(k); }));
   [...mpYears].forEach(y => { if (!years.includes(y)) mpYears.delete(y); });
-  const nm = (k, fallback) => nameByKey[k] || mhLastName(k, fallback);
+  const champs = playoffChampions();
+  const titles = k => Object.keys(champs).filter(y => champs[y] === k && (mpYears.size === 0 || mpYears.has(Number(y)))).length;
+  const stars = k => { const t = titles(k); return t ? ' <span class="champ-star" title="' + t + ' championship' + (t > 1 ? 's' : '') + '">' + (t <= 4 ? '\u2605'.repeat(t) : '\u2605\u00d7' + t) + '</span>' : ''; };
+  const nm0 = (k, fallback) => nameByKey[k] || mhLastName(k, fallback);
+  const nm = (k, fallback) => nm0(k, fallback) + stars(k);
 
   const forKeys = mpFor.size ? teams.map(t => t.key).filter(k => mpFor.has(k)) : teams.map(t => t.key);
   const againstAll = mpAgainst.size === 0 || mpAgainst.size === teams.length;
@@ -1944,7 +1976,7 @@ function renderPlayoffHistory() {
   const add = (f, a, g, pf, pa, opp, oppName) => {
     rec[f] = rec[f] || {}; const r = rec[f][a] = rec[f][a] || { w: 0, l: 0, t: 0, pf: 0, pa: 0, games: [] };
     if (pf > pa) r.w++; else if (pf < pa) r.l++; else r.t++;
-    r.pf += pf; r.pa += pa; r.games.push({ year: g.year, week: g.week, pf, pa, opp: a, oppName });
+    r.pf += pf; r.pa += pa; r.games.push({ year: g.year, week: g.week, pf, pa, opp: a, oppName, final: !!g.final });
   };
   allGames.filter(g => yearOk(g.year)).forEach(g => { add(g.a, g.b, g, g.as, g.bs, g.b, g.nameB); add(g.b, g.a, g, g.bs, g.as, g.a, g.nameA); });
 
@@ -1997,7 +2029,7 @@ function renderPlayoffHistory() {
     <div class="compact-label" style="margin-top:14px; color:var(--text-muted);">Games</div>
     <div class="table-scroll"><table class="no-heat">
       <thead><tr>${multiYear ? '<th class="num">Yr</th>' : ''}<th class="num">Wk</th><th>For</th><th class="num">Pts</th><th>Against</th><th class="num">Pts</th></tr></thead>
-      <tbody>${log.map(g => { const w = g.pf > g.pa, l = g.pf < g.pa; return `<tr>${multiYear ? `<td class="num">${g.year}</td>` : ''}<td class="num">${g.week}</td><td class="team">${nm(g.f)}</td><td class="num" style="color:${w ? 'var(--win)' : l ? 'var(--loss)' : 'var(--text)'}">${g.pf.toFixed(1)}</td><td>${nm(g.opp, g.oppName)}</td><td class="num">${g.pa.toFixed(1)}</td></tr>`; }).join('')}</tbody>
+      <tbody>${log.map(g => { const w = g.pf > g.pa, l = g.pf < g.pa; return `<tr>${multiYear ? `<td class="num">${g.year}</td>` : ''}<td class="num">${g.week}</td><td class="team">${nm0(g.f)}${champs[g.year] === g.f && g.final ? ' <span class="champ-star">\u2605</span>' : ''}</td><td class="num" style="color:${w ? 'var(--win)' : l ? 'var(--loss)' : 'var(--text)'}">${g.pf.toFixed(1)}</td><td>${nm0(g.opp, g.oppName)}${champs[g.year] === g.opp && g.final ? ' <span class="champ-star">\u2605</span>' : ''}</td><td class="num">${g.pa.toFixed(1)}</td></tr>`; }).join('')}</tbody>
     </table></div>` : '';
 
   wrap.innerHTML = chips + table + logHtml;
