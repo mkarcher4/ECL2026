@@ -407,6 +407,22 @@
   nav.tabs button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   nav.tabs button svg { width: 20px; height: 20px; }
   @media (min-width: 900px) { #app { flex: 0 0 auto; } nav.tabs { position: static; order: -1; margin: 0 0 18px; } .wrap { padding-bottom: 60px; } }
+  /* Desktop: tidy header row + pill tabs */
+  @media (min-width: 900px) {
+    header.top { align-items: center; gap: 4px 10px; }
+    header.top h1 { font-size: 26px; }
+    header.top .meta { order: 3; flex: 1 1 auto; flex-basis: auto; margin: 0; align-self: center; }
+    .hdr-links { order: 4; flex: 0 0 auto; margin-left: auto; gap: 8px; }
+    .hdr-links .hdr-btn { flex: none; padding: 7px 20px; }
+    #app nav.tabs { order: -1; margin: 6px 0 20px; padding: 0; gap: 8px; justify-content: flex-start; overflow: visible; border: none; background: none; }
+    #app nav.tabs button { flex: 0 0 auto; flex-direction: row; align-items: center; gap: 8px; padding: 9px 20px; font-size: 14px; letter-spacing: 0; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); min-width: 0; cursor: pointer; }
+    #app nav.tabs button:hover { color: var(--text); border-color: var(--text-muted); }
+    #app nav.tabs button.active { background: var(--gold); color: #1a1300; border-color: var(--gold); }
+    #app nav.tabs button svg { width: 16px; height: 16px; flex: none; }
+    #app nav.tabs button span { overflow: visible; max-width: none; }
+    #app nav.tabs .lbl-short { display: none; }
+    #app nav.tabs .lbl-full { display: inline; }
+  }
 </style>
 </head>
 <body>
