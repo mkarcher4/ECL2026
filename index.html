@@ -1940,13 +1940,18 @@ function renderMatchupHistory() {
       + (rows.length ? `<div class="compact-label" style="margin-top:14px; color:var(--text-muted);">${againstAll ? 'Record vs each team' : 'Matchups'}</div>${mkTable(rows)}` : '<p class="placeholder">No completed matchups for this selection.</p>');
   } else table = mkTable(summary, 'All teams');
 
-  const log = [];
-  (rows.length ? rows : summary).forEach(x => x.r.games.forEach(g => log.push({ f: x.f, ...g })));
-  log.sort((x, y) => x.year - y.year || x.week - y.week);
+  // Game list: one line per game (a game between two selected teams would otherwise appear from both sides)
+  const log = [], seenG = new Set();
+  const filtered = (mhFor.size > 0 || !againstAll);
+  (rows.length ? rows : summary).forEach(x => x.r.games.forEach(g => {
+    const key = g.year + '-' + g.week + '-' + [x.f, g.opp].sort().join('|');
+    if (seenG.has(key)) return; seenG.add(key); log.push({ f: x.f, ...g });
+  }));
+  log.sort((x, y) => y.year - x.year || y.week - x.week);
   const multiYear = new Set(log.map(g => g.year)).size > 1;
-  const logHtml = log.length && log.length <= 14 ? `
-    <div class="compact-label" style="margin-top:14px; color:var(--text-muted);">Games</div>
-    <div class="table-scroll"><table class="no-heat">
+  const logHtml = log.length && (log.length <= 14 || filtered) ? `
+    <div class="compact-label" style="margin-top:14px; color:var(--text-muted);">Games (${log.length}, newest first)</div>
+    <div class="table-scroll" style="max-height:360px; overflow-y:auto;"><table class="no-heat">
       <thead><tr>${multiYear ? '<th class="num">Yr</th>' : ''}<th class="num">Wk</th><th>For</th><th class="num">Pts</th><th>Against</th><th class="num">Pts</th></tr></thead>
       <tbody>${log.map(g => { const w = g.pf > g.pa, l = g.pf < g.pa; return `<tr>${multiYear ? `<td class="num">${g.year}</td>` : ''}<td class="num">${g.week}</td><td class="team">${nm(g.f)}</td><td class="num" style="color:${w ? 'var(--win)' : l ? 'var(--loss)' : 'var(--text)'}">${g.pf.toFixed(1)}</td><td>${nm(g.opp, g.oppName)}</td><td class="num">${g.pa.toFixed(1)}</td></tr>`; }).join('')}</tbody>
     </table></div>` : '';
@@ -2046,13 +2051,18 @@ function renderPlayoffHistory() {
       + (rows.length ? `<div class="compact-label" style="margin-top:14px; color:var(--text-muted);">${againstAll ? 'Record vs each team' : 'Matchups'}</div>${mkTable(rows)}` : '<p class="placeholder">No completed playoff matchups for this selection.</p>');
   } else table = mkTable(summary, 'All teams');
 
-  const log = [];
-  (rows.length ? rows : summary).forEach(x => x.r.games.forEach(g => log.push({ f: x.f, ...g })));
-  log.sort((x, y) => x.year - y.year || x.week - y.week);
+  // Game list: one line per game (a game between two selected teams would otherwise appear from both sides)
+  const log = [], seenG = new Set();
+  const filtered = (mpFor.size > 0 || !againstAll);
+  (rows.length ? rows : summary).forEach(x => x.r.games.forEach(g => {
+    const key = g.year + '-' + g.week + '-' + [x.f, g.opp].sort().join('|');
+    if (seenG.has(key)) return; seenG.add(key); log.push({ f: x.f, ...g });
+  }));
+  log.sort((x, y) => y.year - x.year || y.week - x.week);
   const multiYear = new Set(log.map(g => g.year)).size > 1;
-  const logHtml = log.length && log.length <= 14 ? `
-    <div class="compact-label" style="margin-top:14px; color:var(--text-muted);">Games</div>
-    <div class="table-scroll"><table class="no-heat">
+  const logHtml = log.length && (log.length <= 14 || filtered) ? `
+    <div class="compact-label" style="margin-top:14px; color:var(--text-muted);">Games (${log.length}, newest first)</div>
+    <div class="table-scroll" style="max-height:360px; overflow-y:auto;"><table class="no-heat">
       <thead><tr>${multiYear ? '<th class="num">Yr</th>' : ''}<th class="num">Wk</th><th>For</th><th class="num">Pts</th><th>Against</th><th class="num">Pts</th></tr></thead>
       <tbody>${log.map(g => { const w = !g.tie && g.pf > g.pa, l = !g.tie && g.pf < g.pa; return `<tr>${multiYear ? `<td class="num">${g.year}</td>` : ''}<td class="num">${g.week}</td><td class="team">${nm0(g.f)}${g.final && champs[g.year] && champs[g.year].keys.includes(g.f) ? ' <span class="champ-star">' + (champs[g.year].co ? '\u2606' : '\u2605') + '</span>' : ''}</td><td class="num" style="color:${w ? 'var(--win)' : l ? 'var(--loss)' : 'var(--text)'}">${g.pf.toFixed(1)}</td><td>${nm0(g.opp, g.oppName)}${g.final && champs[g.year] && champs[g.year].keys.includes(g.opp) ? ' <span class="champ-star">' + (champs[g.year].co ? '\u2606' : '\u2605') + '</span>' : ''}</td><td class="num">${g.pa.toFixed(1)}</td></tr>`; }).join('')}</tbody>
     </table></div>` : '';
