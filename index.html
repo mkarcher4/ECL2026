@@ -1790,7 +1790,30 @@ function toggleMH(side, id) {
 }
 
 // Teams are matched across seasons by owner, shown under their name in the selected season.
-function mhOwnerKey(t) { return String((t && ((t.owners && t.owners[0]) || t.primaryOwner)) || ('team-' + (t && t.id))); }
+function mhRawKey(t) { return String((t && ((t.owners && t.owners[0]) || t.primaryOwner)) || ('team-' + (t && t.id))); }
+// If the same franchise (team id) changes ESPN account between seasons but the owner keeps the same last name
+// (e.g. an owner who re-registered under a new ESPN login), treat both accounts as one person (newest login wins).
+let mhAliasCache = null;
+function mhAliases() {
+  const ys = Object.keys(ALL_SEASONS).sort((a, b) => a - b);
+  if (mhAliasCache && mhAliasCache.n === ys.length) return mhAliasCache.map;
+  const map = {}, ln = {};
+  ys.forEach(y => ((ALL_SEASONS[y] || {}).members || []).forEach(m => { ln[m.id] = String(m.lastName || '').trim().toLowerCase(); }));
+  for (let i = 1; i < ys.length; i++) {
+    const prev = {}; (((ALL_SEASONS[ys[i - 1]] || {}).teams) || []).forEach(t => { prev[t.id] = mhRawKey(t); });
+    (((ALL_SEASONS[ys[i]] || {}).teams) || []).forEach(t => {
+      const a = prev[t.id], b = mhRawKey(t);
+      if (a && a !== b && ln[a] && ln[a] === ln[b]) map[a] = b;
+    });
+  }
+  mhAliasCache = { n: ys.length, map };
+  return map;
+}
+function mhOwnerKey(t) {
+  let k = mhRawKey(t); const al = mhAliases(); let n = 0;
+  while (al[k] && n++ < 10) k = al[k];
+  return k;
+}
 
 // Owner last names (from ESPN league members, newest season first). Co-owned teams use the first owner.
 let mhMemberCache = null;
