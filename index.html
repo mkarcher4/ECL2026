@@ -2059,7 +2059,7 @@ function renderPlayoffHistory() {
     if (seenG.has(key)) return; seenG.add(key); log.push({ f: x.f, ...g });
   }));
   log.sort((x, y) => y.year - x.year || y.week - x.week);
-  const multiYear = new Set(log.map(g => g.year)).size > 1;
+  const multiYear = true;
   const logHtml = log.length && (log.length <= 14 || filtered) ? `
     <div class="compact-label" style="margin-top:14px; color:var(--text-muted);">Games (${log.length}, newest first)</div>
     <div class="table-scroll" style="max-height:360px; overflow-y:auto;"><table class="no-heat">
