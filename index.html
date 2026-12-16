@@ -1937,7 +1937,7 @@ function renderMatchupHistory() {
     forKeys.forEach(f => (againstAll ? teams.map(t => t.key) : againstKeys).forEach(a => { if (f !== a && rec[f] && rec[f][a]) rows.push({ f, a, r: rec[f][a] }); }));
   }
   const pct = r => (r.w + r.t / 2) / Math.max(1, r.w + r.l + r.t);
-  const getV = (x, k) => k === 'for' ? nm(x.f) : k === 'against' ? (x.a === null ? '' : nm(x.a)) : k === 'rec' ? pct(x.r) : k === 'pf' ? x.r.pf : k === 'pa' ? x.r.pa : (x.r.pf - x.r.pa);
+  const getV = (x, k) => k === 'for' ? nm(x.f) : k === 'against' ? (x.a === null ? '' : nm(x.a)) : k === 'rec' ? (x.r.w - x.r.l) + pct(x.r) / 10 : k === 'pct' ? pct(x.r) : k === 'pf' ? x.r.pf : k === 'pa' ? x.r.pa : (x.r.pf - x.r.pa);
   const sortRows = arr => arr.sort((x, y) => {
     const k = mhSort.key;
     if (!k) return (y.r.w - y.r.l) - (x.r.w - x.r.l) || (y.r.pf - y.r.pa) - (x.r.pf - x.r.pa);
@@ -1952,8 +1952,8 @@ function renderMatchupHistory() {
   const diffCell = (pf, pa) => { const d = pf - pa; return `<td class="num" style="color:${d > 0 ? 'var(--win)' : d < 0 ? 'var(--loss)' : 'var(--text-muted)'}">${d > 0 ? '+' : ''}${d.toFixed(1)}</td>`; };
   const mkTable = (list, label) => `
     <div class="table-scroll"><table class="no-heat">
-      <thead><tr>${th('for', 'For')}${th('against', 'Against')}${th('rec', 'Record', 1)}${th('pf', 'PF', 1)}${th('pa', 'PA', 1)}${th('diff', 'Diff', 1)}</tr></thead>
-      <tbody>${list.map(x => `<tr><td class="team">${nm(x.f)}</td><td>${x.a === null ? '<span class="faint">' + label + '</span>' : nm(x.a)}</td><td class="num">${recStr(x.r)}</td><td class="num">${x.r.pf.toFixed(1)}</td><td class="num">${x.r.pa.toFixed(1)}</td>${diffCell(x.r.pf, x.r.pa)}</tr>`).join('')}</tbody>
+      <thead><tr>${th('for', 'For')}${th('against', 'Against')}${th('rec', 'Record', 1)}${th('pct', 'Win%', 1)}${th('pf', 'PF', 1)}${th('pa', 'PA', 1)}${th('diff', 'Diff', 1)}</tr></thead>
+      <tbody>${list.map(x => `<tr><td class="team">${nm(x.f)}</td><td>${x.a === null ? '<span class="faint">' + label + '</span>' : nm(x.a)}</td><td class="num">${recStr(x.r)}</td><td class="num">${pct(x.r).toFixed(3).replace(/^0/, '')}</td><td class="num">${x.r.pf.toFixed(1)}</td><td class="num">${x.r.pa.toFixed(1)}</td>${diffCell(x.r.pf, x.r.pa)}</tr>`).join('')}</tbody>
     </table></div>`;
   const tableAll = againstAll || mhAgainst.size === 0 ? 'All teams' : 'Selected';
   let table;
@@ -2048,7 +2048,7 @@ function renderPlayoffHistory() {
     forKeys.forEach(f => (againstAll ? teams.map(t => t.key) : againstKeys).forEach(a => { if (f !== a && rec[f] && rec[f][a]) rows.push({ f, a, r: rec[f][a] }); }));
   }
   const pct = r => (r.w + r.t / 2) / Math.max(1, r.w + r.l + r.t);
-  const getV = (x, k) => k === 'for' ? nm(x.f) : k === 'against' ? (x.a === null ? '' : nm(x.a)) : k === 'rec' ? pct(x.r) : k === 'pf' ? x.r.pf : k === 'pa' ? x.r.pa : (x.r.pf - x.r.pa);
+  const getV = (x, k) => k === 'for' ? nm(x.f) : k === 'against' ? (x.a === null ? '' : nm(x.a)) : k === 'rec' ? (x.r.w - x.r.l) + pct(x.r) / 10 : k === 'pct' ? pct(x.r) : k === 'pf' ? x.r.pf : k === 'pa' ? x.r.pa : (x.r.pf - x.r.pa);
   const sortRows = arr => arr.sort((x, y) => {
     const k = mpSort.key;
     if (!k) return (y.r.w - y.r.l) - (x.r.w - x.r.l) || (y.r.pf - y.r.pa) - (x.r.pf - x.r.pa);
@@ -2063,8 +2063,8 @@ function renderPlayoffHistory() {
   const diffCell = (pf, pa) => { const d = pf - pa; return `<td class="num" style="color:${d > 0 ? 'var(--win)' : d < 0 ? 'var(--loss)' : 'var(--text-muted)'}">${d > 0 ? '+' : ''}${d.toFixed(1)}</td>`; };
   const mkTable = (list, label) => `
     <div class="table-scroll"><table class="no-heat">
-      <thead><tr>${th('for', 'For')}${th('against', 'Against')}${th('rec', 'Record', 1)}${th('pf', 'PF', 1)}${th('pa', 'PA', 1)}${th('diff', 'Diff', 1)}</tr></thead>
-      <tbody>${list.map(x => `<tr><td class="team">${nm(x.f)}</td><td>${x.a === null ? '<span class="faint">' + label + '</span>' : nm(x.a)}</td><td class="num">${recStr(x.r)}</td><td class="num">${x.r.pf.toFixed(1)}</td><td class="num">${x.r.pa.toFixed(1)}</td>${diffCell(x.r.pf, x.r.pa)}</tr>`).join('')}</tbody>
+      <thead><tr>${th('for', 'For')}${th('against', 'Against')}${th('rec', 'Record', 1)}${th('pct', 'Win%', 1)}${th('pf', 'PF', 1)}${th('pa', 'PA', 1)}${th('diff', 'Diff', 1)}</tr></thead>
+      <tbody>${list.map(x => `<tr><td class="team">${nm(x.f)}</td><td>${x.a === null ? '<span class="faint">' + label + '</span>' : nm(x.a)}</td><td class="num">${recStr(x.r)}</td><td class="num">${pct(x.r).toFixed(3).replace(/^0/, '')}</td><td class="num">${x.r.pf.toFixed(1)}</td><td class="num">${x.r.pa.toFixed(1)}</td>${diffCell(x.r.pf, x.r.pa)}</tr>`).join('')}</tbody>
     </table></div>`;
   const tableAll = againstAll || mpAgainst.size === 0 ? 'All teams' : 'Selected';
   let table;
