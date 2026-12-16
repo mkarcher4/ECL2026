@@ -1887,8 +1887,8 @@ function renderMatchupHistory() {
     </div>`;
   const chips = `
     <div class="chip-group-lbl">Years</div>${chipRow('year', mhYears, years.map(y => ({ key: y, name: String(y) })))}
-    <div class="chip-group-lbl">For</div>${chipRow('for', mhFor, teams)}
-    <div class="chip-group-lbl">Against</div>${chipRow('against', mhAgainst, teams)}`;
+    <div class="chip-group-lbl">For</div>${chipRow('for', mhFor, [...teams].sort((x, y) => x.name.localeCompare(y.name)))}
+    <div class="chip-group-lbl">Against</div>${chipRow('against', mhAgainst, [...teams].sort((x, y) => x.name.localeCompare(y.name)))}`;
 
   // rec[f][a] = {w,l,t,pf,pa,games}
   const rec = {};
@@ -1997,8 +1997,8 @@ function renderPlayoffHistory() {
     </div>`;
   const chips = `
     <div class="chip-group-lbl">Years</div>${chipRow('year', mpYears, years.map(y => ({ key: y, name: String(y) })))}
-    <div class="chip-group-lbl">For</div>${chipRow('for', mpFor, teams)}
-    <div class="chip-group-lbl">Against</div>${chipRow('against', mpAgainst, teams)}`;
+    <div class="chip-group-lbl">For</div>${chipRow('for', mpFor, [...teams].sort((x, y) => x.name.localeCompare(y.name)))}
+    <div class="chip-group-lbl">Against</div>${chipRow('against', mpAgainst, [...teams].sort((x, y) => x.name.localeCompare(y.name)))}`;
 
   // rec[f][a] = {w,l,t,pf,pa,games}
   const rec = {};
