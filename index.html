@@ -1747,6 +1747,18 @@ function renderTeamComparisonTab() {
       </p>
       <div id="playoffHistoryWrap"></div>
     </section>
+    <section class="block">
+      <h2>All-Time Team Seasons</h2>
+      <p class="sub">
+        Every finished team-season ranked by a power rating that measures how much a team dominated, not just how many points it scored.
+        Dominance blends two things: how far a team scored above the league median each week (in standard deviations, so a big week
+        counts for more in a low-scoring league), and how far its season scoring average sat above the league's median team (also in
+        standard deviations). Rating = 50 + 12 x Dominance + 20 x (Win% - .500) + finish bonus. Finish bonus: Champion +12, Co-champion +9,
+        Runner-up +6 (still paid), other playoff teams +2.5, missed playoffs 0. +Med is average points per week above the weekly league median; Dom is
+        the dominance score. # is the rank by rating. Regular-season games only; seasons appear once their playoffs are finished.
+      </p>
+      <div id="allTimeWrap"></div>
+    </section>
   `;
 
   renderWeeklyScoringTable();
@@ -1754,6 +1766,7 @@ function renderTeamComparisonTab() {
   renderRotoScoringTable();
   renderMatchupHistory();
   renderPlayoffHistory();
+  renderAllTime();
 }
 
 // ---------- Matchup History ----------
@@ -2092,6 +2105,92 @@ function renderPlayoffHistory() {
 
   wrap.innerHTML = chips + table + logHtml;
   wrap.querySelectorAll('.chip-row').forEach((r, i) => { r.scrollLeft = keepScroll[i] || 0; });
+}
+
+
+// ---------- All-Time Team Seasons: power rating ----------
+// Rating = 50 + 12 x Dominance + 20 x (Win% - .5) + finish bonus
+//  Dominance = average of (a) weekly dominance: mean of (score - league median that week) / that week's league std dev,
+//              and (b) season dominance: (avg PF - median team avg PF) / std dev of team avg PF.
+//  Finish bonus: Champion +12, Co-champion +9, Runner-up +6, other playoff teams +2.5, missed playoffs 0.
+let atSort = { key: 'rating', dir: 'desc' }, atYear = 'all', atOwner = 'all';
+let atCache = null;
+function atMedian(a) { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; }
+function atStd(a) { const m = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - m) * (y - m), 0) / a.length) || 1; }
+function atCompute() {
+  const ys = Object.keys(ALL_SEASONS);
+  if (atCache && atCache.n === ys.length) return atCache.rows;
+  const fin = {};   // year -> { champs:[keys], co:bool, runner:key }
+  allSeasonGames(true).forEach(g => {
+    if (!g.final) return;
+    const f = fin[g.year] = fin[g.year] || { champs: [], co: !!g.co, runner: null };
+    if (g.co) { [g.a, g.b].forEach(k => { if (!f.champs.includes(k)) f.champs.push(k); }); }
+    else { f.champs = [g.win]; f.runner = g.win === g.a ? g.b : g.a; }
+  });
+  const rows = [];
+  ys.forEach(y => {
+    const L = ALL_SEASONS[y]; if (!L || !fin[y]) return;       // only finished seasons (bracket decided)
+    const reg = (L.scheduleSettings && L.scheduleSettings.matchupPeriodCount) || 14;
+    const n = (L.scheduleSettings && L.scheduleSettings.playoffTeamCount) || 6;
+    const T = {}; (L.teams || []).forEach(t => { T[t.id] = t; });
+    const wk = {};
+    (L.schedule || []).forEach(m => {
+      if (!m.away || !m.home || m.matchupPeriodId > reg || !['HOME', 'AWAY', 'TIE'].includes(m.winner)) return;
+      (wk[m.matchupPeriodId] = wk[m.matchupPeriodId] || []).push({ id: m.home.teamId, s: m.home.totalPoints || 0, r: m.winner === 'HOME' ? 1 : m.winner === 'TIE' ? .5 : 0 },
+        { id: m.away.teamId, s: m.away.totalPoints || 0, r: m.winner === 'AWAY' ? 1 : m.winner === 'TIE' ? .5 : 0 });
+    });
+    const per = {};
+    Object.values(wk).forEach(list => {
+      const sc = list.map(x => x.s), med = atMedian(sc), sd = atStd(sc);
+      list.forEach(x => { const r = per[x.id] = per[x.id] || { z: [], d: [], pf: 0, w: 0, l: 0, t: 0 };
+        r.z.push((x.s - med) / sd); r.d.push(x.s - med); r.pf += x.s; if (x.r === 1) r.w++; else if (x.r === 0) r.l++; else r.t++; });
+    });
+    const ids = Object.keys(per), avgs = ids.map(id => per[id].pf / per[id].z.length), sMed = atMedian(avgs), sSd = atStd(avgs);
+    ids.forEach(id => {
+      const r = per[id], t = T[id]; if (!t) return;
+      const g = r.w + r.l + r.t, wp = (r.w + r.t / 2) / Math.max(1, g), key = mhOwnerKey(t);
+      const wDom = r.z.reduce((a, b) => a + b, 0) / r.z.length, sDom = (r.pf / r.z.length - sMed) / sSd, dom = (wDom + sDom) / 2;
+      const f = fin[y]; let finish = 'Missed', tier = 0, bonus = 0;
+      if (f.champs.includes(key)) { finish = f.co ? 'Co-Champ' : 'Champ'; tier = f.co ? 5 : 6; bonus = f.co ? 9 : 12; }
+      else if (f.runner === key) { finish = '2nd'; tier = 4; bonus = 6; }
+      else if (t.playoffSeed >= 1 && t.playoffSeed <= n) { finish = 'Playoffs'; tier = 2; bonus = 2.5; }
+      rows.push({ year: Number(y), key, rec: `${r.w}-${r.l}${r.t ? '-' + r.t : ''}`, wp, pf: r.pf, vm: r.d.reduce((a, b) => a + b, 0) / r.d.length,
+        dom, wDom, sDom, finish, tier, rating: 50 + 12 * dom + 20 * (wp - .5) + bonus });
+    });
+  });
+  [...rows].sort((a, b) => b.rating - a.rating).forEach((r, i) => { r.rank = i + 1; });
+  atCache = { n: ys.length, rows };
+  return rows;
+}
+function setATSort(k) { if (atSort.key === k) atSort.dir = atSort.dir === 'asc' ? 'desc' : 'asc'; else { atSort.key = k; atSort.dir = (k === 'owner' || k === 'rank') ? 'asc' : 'desc'; } renderAllTime(); }
+function renderAllTime() {
+  const wrap = document.getElementById('allTimeWrap'); if (!wrap) return;
+  const all = atCompute();
+  if (!all.length) { wrap.innerHTML = '<p class="placeholder">No completed seasons yet.</p>'; return; }
+  const years = [...new Set(all.map(r => r.year))].sort((a, b) => b - a);
+  const names = {}; all.forEach(r => { names[r.key] = mhLastName(r.key); });
+  const owners = Object.keys(names).sort((a, b) => names[a].localeCompare(names[b]));
+  if (atYear !== 'all' && !years.includes(Number(atYear))) atYear = 'all';
+  if (atOwner !== 'all' && !names[atOwner]) atOwner = 'all';
+  const rows = all.filter(r => (atYear === 'all' || r.year === Number(atYear)) && (atOwner === 'all' || r.key === atOwner));
+  const val = (r, k) => k === 'owner' ? names[r.key] : k === 'finish' ? r.tier : k === 'rec' ? r.wp : k === 'vm' ? r.vm : r[k];
+  rows.sort((a, b) => { const x = val(a, atSort.key), y = val(b, atSort.key); const c = typeof x === 'string' ? x.localeCompare(y) : x - y; return (atSort.dir === 'asc' ? c : -c) || a.rank - b.rank; });
+  const arrow = k => atSort.key === k ? (atSort.dir === 'asc' ? ' \u25B2' : ' \u25BC') : '';
+  const th = (k, l, num) => `<th class="${num ? 'num ' : ''}sortable" onclick="setATSort('${k}')">${l}${arrow(k)}</th>`;
+  const col = v => `style="color:${v > 0 ? 'var(--win)' : v < 0 ? 'var(--loss)' : 'var(--text-muted)'}"`;
+  const fcol = t => t >= 5 ? 'var(--gold)' : t === 4 ? 'var(--text)' : 'var(--text-muted)';
+  const sym = f => f === 'Champ' ? '\u2605 ' : f === 'Co-Champ' ? '\u2606 ' : '';
+  wrap.innerHTML = `
+    <select id="atYearSel" data-chips="Year"><option value="all">All</option>${years.map(y => `<option value="${y}">${y}</option>`).join('')}</select>
+    <select id="atOwnerSel" data-chips="Owner"><option value="all">All</option>${owners.map(k => `<option value="${String(k).replace(/"/g, '&quot;')}">${names[k]}</option>`).join('')}</select>
+    <div class="table-scroll" style="max-height:560px; overflow-y:auto;"><table class="no-heat">
+      <thead><tr>${th('rank', '#', 1)}${th('year', 'Yr', 1)}${th('owner', 'Owner')}${th('rating', 'Rating', 1)}${th('finish', 'Finish')}${th('rec', 'W-L', 1)}${th('pf', 'PF', 1)}${th('vm', '+Med', 1)}${th('dom', 'Dom', 1)}</tr></thead>
+      <tbody>${rows.map(r => `<tr><td class="num">${r.rank}</td><td class="num">${r.year}</td><td class="team">${names[r.key]}</td><td class="num"><b>${r.rating.toFixed(1)}</b></td><td style="color:${fcol(r.tier)};white-space:nowrap">${sym(r.finish)}${r.finish}</td><td class="num">${r.rec}</td><td class="num">${Math.round(r.pf)}</td><td class="num" ${col(r.vm)}>${r.vm > 0 ? '+' : ''}${r.vm.toFixed(1)}</td><td class="num" ${col(r.dom)}>${r.dom > 0 ? '+' : ''}${r.dom.toFixed(2)}</td></tr>`).join('')}</tbody>
+    </table></div>`;
+  const ys = document.getElementById('atYearSel'), os = document.getElementById('atOwnerSel');
+  ys.value = atYear; os.value = atOwner;
+  ys.addEventListener('change', () => { atYear = ys.value; renderAllTime(); });
+  os.addEventListener('change', () => { atOwner = os.value; renderAllTime(); });
 }
 
 function renderPositionBreakdownTable() {
